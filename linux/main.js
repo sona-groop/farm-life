@@ -33,7 +33,7 @@ const CACHE_DIR = GLib.build_filenamev([GLib.get_user_cache_dir(), "farming-life
 const SOUND_DIR = GLib.build_filenamev([CACHE_DIR, "sounds-" + FL.VERSION]);
 const LINES_DIR = GLib.build_filenamev([CACHE_DIR, "lines"]);
 function loadSave() { try { return JSON.parse(readText(SAVE)); } catch (e) { return null; } }
-function writeSave(v) { try { GLib.mkdir_with_parents(CONFIG_DIR, 0o700); GLib.file_set_contents(SAVE + ".new", JSON.stringify(v)); GLib.rename(SAVE + ".new", SAVE); } catch (e) { /* not saved */ } }
+function writeSave(v) { try { GLib.mkdir_with_parents(CONFIG_DIR, 0o700); GLib.file_set_contents(SAVE + ".new", JSON.stringify(v)); GLib.rename(SAVE + ".new", SAVE); return true; } catch (e) { log("not saved: " + e); return false; } }
 function screenReaderRunning() { try { const [, out] = GLib.spawn_command_line_sync("pgrep -f -i -c /linda-|orca"); return parseInt(new TextDecoder().decode(out), 10) > 0; } catch (e) { return false; } }
 
 // ---- The app voice (help and menus), and the people when Piper is not there -------------------------
@@ -384,7 +384,7 @@ class Win {
     this.pulser = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 5, () => { if (this.gone) return false; try { this.run(FL.pulse(this.G)); } catch (e) { logError(e, "pulse"); } return true; });
     this.win.show_all();
   }
-  persist() { this.G.dirty = false; writeSave(this.G.store); }
+  persist() { this.G.dirty = false; if (writeSave(this.G.store)) this.lost = false; else if (!this.gone && (!this.lost || this.G.askedSave)) { this.lost = true; GLib.timeout_add(GLib.PRIORITY_DEFAULT, 600, () => { if (!this.gone) this.say(FL.NOT_SAVED, true, true); return false; }); } this.G.askedSave = false; }
   status(t) { this.statusLabel.set_text(t); }
   say(text, urgent, force) { if (!text) return; this.status(text); if (this.S.speech || force) this.speaker.say(text, urgent, this.S.rate); }
   name(w, name, desc) { const acc = w.get_accessible(); if (acc) { if (name) Atk.Object.prototype.set_name.call(acc, name); if (desc) Atk.Object.prototype.set_description.call(acc, desc); } return w; }
@@ -461,7 +461,7 @@ class Win {
         combo.connect("changed", () => this.act(it.act, combo.get_active_id()));
         row.pack_start(l, false, false, 0); row.pack_start(combo, false, false, 0); node = row; target = combo;
       } else if (it.t === "entry") {
-        const row = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 4 }), e = new Gtk.Entry({ max_length: 30, visibility: !it.secret }), l = new Gtk.Label({ label: it.label, xalign: 0 });
+        const row = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 4 }), e = new Gtk.Entry({ max_length: it.max || 30, visibility: !it.secret, text: it.value || "" }), l = new Gtk.Label({ label: it.label, xalign: 0 });
         l.set_mnemonic_widget(e); this.name(e, it.label); if (it.secret) e.set_input_purpose(Gtk.InputPurpose.PIN);
         if (it.submit) e.connect("activate", () => this.act(it.submit));
         this.entries[it.id] = e; row.pack_start(l, false, false, 0); row.pack_start(e, false, false, 0); node = row; target = e; if (!focus && !it.later) focus = e;
@@ -533,9 +533,9 @@ async function selfTest(w) {
     for (let i = 0; i < 60000 && G.live === L; i++) { fast(); const k = FL.autoKey(G); if (k && L.t > 1) { if (L.right === 1) await shot("f7-" + name); w.run(FL.key(G, k)); } for (let j = 1; j < speed && G.live === L; j++) w.run(FL.tick(G, 0.015, false)); rounds = Math.max(rounds, ...Object.values(w.sounds.loops).map(l => l.rounds || 0)); await pause(10); }
     must(G.live !== L, name + " ends"); must(L.right > 0, name + ": something was found"); must(w.frames > frames, "the picture moves"); fast();
   };
-  await shot("f0-signin"); press(/^N\. Start a new farm/); w.entries.name.set_text("Test Farmer"); await shot("f1-new"); press(/^Open the gate/); must(G.P && G.P.name === "Test Farmer", "a farm"); await shot("f2-home"); await hear(); fast();
+  await shot("f0-signin"); press(/^N\. Start a new farm/); w.entries.name.set_text("Test Farmer"); await shot("f1-new"); press(/^Next/); w.entries.farm.set_text("Sunny Hill"); press(/^Next/); await shot("f1-who"); press(/^1\. A girl/); must(w.entries.pin, "a PIN, or none"); press(/^Open the gate/); must(G.P && G.P.name === "Test Farmer" && G.P.farm === "Sunny Hill" && G.P.me === "girl" && w.win.get_title().startsWith("Sunny Hill"), "a farm"); await shot("f2-home"); await hear(); fast();
   press(/^N\. Next: plant/); must(w.view.id === "plant", "seeds"); await shot("f3-seeds"); press(/Radishes/); must(w.view.id === "fields" && T.fields(G).grows === 4, "planted"); fast(); press(/^W\. Water/); await shot("f4-fields"); await later(1); press(/^D\. Pull/); press(/^C\. Spread/); await later(2); press(/^H\. Harvest/); must(G.P.cnt.harvest === 4, "harvested"); fast(); w.act("home");
-  G.P.level = 24; G.P.coins = 20000; w.act("home"); w.act("barn"); for (const k of ["hen", "hen", "rabbit", "goat", "cow", "sheep"]) { if (T.room(G.P) <= G.P.animals.length) w.act("tool:barn"); w.act("animals"); w.act("buy:" + k); must(G.P.animals.length && w.view.id === "animal", "bought a " + k); fast(); }
+  G.P.level = 24; G.P.coins = 20000; w.act("home"); w.act("barn"); for (const k of ["hen", "hen", "rabbit", "goat", "cow", "sheep"]) { if (T.room(G.P) <= G.P.animals.length) w.act("tool:barn"); w.act("animals"); w.act("buy:" + k); must(G.P.animals.length && w.view.id === "naming" && w.entries.name.get_text(), "bought a " + k); if (k === "goat") { await shot("f5-name"); w.entries.name.set_text("Sir Hops"); } press(/^This is the name/); must(w.view.id === "animal", "named"); fast(); } must(G.P.animals.some(a => a.name === "Sir Hops"), "the goat has its name"); w.act("shop"); w.act("tool:dog"); w.entries.name.set_text("Bear"); press(/^This is the name/); must(G.P.pets.dog === "Bear", "the dog has its name"); press(/^P\. Pet Bear/); await shot("f5-dog"); w.act("home"); press(/^Y\. You and/); await shot("f5-about"); w.entries.farm.set_text("Owl Creek"); press(/^Save the/); must(w.view.title === "Owl Creek", "the farm has a new name"); fast();
   w.act("barn"); press(/^F\. Feed/); press(/^R\. Brush/); await shot("f5-barn"); await later(300); press(/^C\. Collect/); must(G.P.cnt.collect >= 6, "collected"); G.P.animals.forEach(a => { a.love = 5; }); w.act("animal:" + G.P.animals[0].id); press(/^H\. Have a little chick/); must(G.P.nest, "a nest"); await later(200); must(G.P.animals.length >= 7, "a chick"); w.act("barn"); await shot("f6-baby");
   for (const n of ["walk", "pond", "callhome"]) { w.act("outside"); w.act(n); await play(n); await shot("f8-" + n + "-done"); }
   w.act("outside"); w.act("walk"); await pause(60); w.run(FL.key(G, "escape")); must(!G.live, "Escape goes home");
@@ -546,7 +546,7 @@ async function selfTest(w) {
   w.act("send:lettuce:1"); must(G.P.lastCode, "a gift"); await shot("fd-code"); w.act("gifts"); w.entries.code.set_text(G.P.lastCode.c); press(/^O\. Open the gift/); must(Object.keys(G.P.codes).length === 1, "opened");
   for (const a of ["market", "sellrest", "today", "gift", "fair", "shop", "book", "bag", "folks", "story:theo", "badges", "ribbons", "grown", "coats", "sounds", "gifts", "help", "settings", "home"]) { w.act(a); fast(); await shot("fe-" + a.replace(":", "-")); }
   w.act("plantpage"); w.act("plant:corn"); const jobs = FL.leaving(G); must(jobs && jobs.length && /corn/.test(jobs.map(j => j.text).join()), "what to tell later"); w.away([{ at: Date.now() + 3600000, text: "test" }]); must(GLib.file_test(AWAY, GLib.FileTest.EXISTS), "the list for later"); w.away(null); must(!GLib.file_test(AWAY, GLib.FileTest.EXISTS), "the list is gone");
-  w.act("home"); press(/^V\. Save now/); must(GLib.file_test(SAVE, GLib.FileTest.EXISTS), "saved"); w.S.contrast = true; w.S.large = true; w.act("fields"); await shot("ff-contrast"); w.S.contrast = false; w.S.large = false; must(!w.errors, "errors in the game's clock"); if (TEST_AUDIO) must(rounds > 0 || speed > 1, "the background sound goes round");
+  w.act("home"); press(/^V\. Save your progress/); must(GLib.file_test(SAVE, GLib.FileTest.EXISTS), "saved"); w.S.contrast = true; w.S.large = true; w.act("fields"); await shot("ff-contrast"); w.S.contrast = false; w.S.large = false; w.act("signout"); await shot("fg-signin"); must(!G.P && w.win.get_focus() === w.widgets[0] && /^Sign in to Owl Creek/.test(w.widgets[0].get_label()), "sign in is first"); press(/^Sign in to Owl Creek/); must(G.P && G.P.pets.dog === "Bear", "signed in again"); fast(); must(!w.errors, "errors in the game's clock"); if (TEST_AUDIO) must(rounds > 0 || speed > 1, "the background sound goes round");
   print("SELFTEST OK " + FL.rank(G.P) + ", level " + G.P.level + ", " + G.P.animals.length + " animals, " + Object.keys(G.P.badges).length + " badges, " + w.booth.spoken + " lines spoken, the background sound went round " + rounds + " times");
   w.quit();
 }

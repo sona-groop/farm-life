@@ -13,7 +13,7 @@
 // Events: { sound, pan, vol }  { say, who, urgent }  { status }  { track }  { hush }  { quit }  { loop, name, level }  { after }
 "use strict";
 var FL = (function () {
-var VERSION = "1.2.0", NAME = "Farm Life", D = FLD, K = FLK, rng = K.rng, say = K.say, snd = K.snd, MIN = 60000, HOUR = 3600000;
+var VERSION = "1.3.0", NAME = "Farm Life", D = FLD, K = FLK, rng = K.rng, say = K.say, snd = K.snd, MIN = 60000, HOUR = 3600000;
 var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"], QUAL = ["", "good ", "excellent "], QMULT = [1, 1.5, 2];
 function help(t) { return { say: t, who: "help", urgent: true }; }
 function low(s) { return /^(I|[A-Z]{2,})\b/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1); }
@@ -46,7 +46,16 @@ function wants(w) { return list(Object.keys(w).map(function (id) { return things
 // ---- Players and settings ----------------------------------------------------------------------------------------------
 var LEVELS = { easy: "Relaxed: a lot of time to answer", normal: "Normal", hard: "Fast" };
 var PACES = { real: "Real time: from two minutes for radishes to a whole day for moonflowers", quick: "Quick: everything is ready about seven times faster" };
-var DEFAULTS = { pace: "real", level: "easy", noRush: false, south: false, tell: true, notify: true, speech: true, speakMenus: null, voicesOn: true, voiceKind: "piper", voices: {}, phoneVoices: {}, voiceRate: 1, rate: 1,
+// Who the player is on the farm. Words such as {she} and {her} in farm.js follow it.
+var WHO = { girl: "A girl or a woman", boy: "A boy or a man", other: "Neither, just a farmer" };
+var WORDS = { girl: { she: "she", her: "her", herself: "herself", granddaughter: "granddaughter" }, boy: { she: "he", her: "his", herself: "himself", granddaughter: "grandson" }, other: { she: "they", her: "their", herself: "themselves", granddaughter: "grandchild" } };
+function me(P, t) { return t.replace(/\{(\w+)\}/g, function (all, w) { return WORDS[P.me][w.toLowerCase()] ? (w.charAt(0) < "a" ? cap : String)(WORDS[P.me][w.toLowerCase()]) : all; }); }
+function clean(t, n) { return String(t || "").replace(/[\u0000-\u001f{}<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n || 30).trim(); }
+function farmName(P) { return P.farm || "Your farm"; }
+function place(P) { return P.farm ? P.farm + ", the farm of " + P.name : "the farm of " + P.name; }
+var PETS = { dog: { id: "dog", name: "Scout", one: "farm dog" }, cat: { id: "cat", name: "Whiskers", one: "barn cat" } };
+function petName(P, k) { return P.pets[k] || PETS[k].name; }
+var DEFAULTS = { stay: false, pace: "real", level: "easy", noRush: false, south: false, tell: true, notify: true, speech: true, speakMenus: null, voicesOn: true, voiceKind: "piper", voices: {}, phoneVoices: {}, voiceRate: 1, rate: 1,
   sounds: true, volume: 85, ambience: true, ambVolume: 40, music: true, pictures: true, large: false, contrast: false };
 function fillSettings(s) {
   s = s && typeof s === "object" ? s : {};
@@ -57,13 +66,14 @@ function fillSettings(s) {
 var START = 20000, DEVELOPER = 200000000;   // coins: what every farm gets, and what Carol's and Josh's farms get
 function newPlayer(name, pin) {
   var id = "p" + Date.now().toString(36) + Math.floor(rng() * 1e6).toString(36);
-  return { id: id, name: name, pin: pin ? hash(id + pin) : 0, coins: START, gave: 1, earned: 0, xp: 0, level: 1, plots: [], last: "", fillAll: true, bag: {}, compost: 2, feed: 0, animals: [], nest: null, jobs: [], batch: 1, sellBy: 5, orders: [], nextOrder: 0,
+  return { id: id, name: name, farm: "", me: "other", pets: {}, pin: pin ? hash(id + pin) : 0, coins: START, gave: 1, earned: 0, xp: 0, level: 1, plots: [], last: "", fillAll: true, bag: {}, compost: 2, feed: 0, animals: [], nest: null, jobs: [], batch: 1, sellBy: 5, orders: [], nextOrder: 0,
     up: {}, folk: {}, town: {}, node: null, bell: "", day: null, days: 0, fair: null, ribbons: {}, badges: {}, grown: {}, coats: {}, cnt: {}, known: {}, tips: {}, codes: {}, bunnyDay: "", made: Date.now() };
 }
 var OKPLOT = function (x) { return x && CROP[x.c] && x.end > 0; };
 function fixPlayer(p) {
   p = p && typeof p === "object" ? p : {}; var d = newPlayer(p.name || "Farmer", ""), k; if (!("gave" in p) && typeof p.coins === "number") { p.coins += START; p.gave = 0; }   // a farm from before 1.2.0 gets the coins once
   for (k in d) if (!(k in p) || (d[k] !== null && (typeof p[k] !== typeof d[k] || Array.isArray(p[k]) !== Array.isArray(d[k])))) p[k] = d[k];
+  p.name = clean(p.name) || "Farmer"; p.farm = clean(p.farm); if (!WHO[p.me]) p.me = "other"; for (k in p.pets) if (!PETS[k] || !(p.pets[k] = clean(p.pets[k], 20))) delete p.pets[k];
   p.plots = p.plots.map(function (x) { return OKPLOT(x) ? x : null; }); p.animals = p.animals.filter(function (a) { return a && ANIMAL[a.k] && a.name; }); p.jobs = p.jobs.filter(function (j) { return j && REC[j.r]; });
   p.orders = p.orders.filter(function (o) { return o && o.want && by(D.FOLK, o.who) && Object.keys(o.want).every(function (i) { return ITEM[i]; }); });
   for (k in p.bag) if (!ITEM[k.split(":")[0]] || !(p.bag[k] > 0)) delete p.bag[k];
@@ -72,6 +82,7 @@ function fixPlayer(p) {
 function newGame(store, plat) {
   store = store && typeof store === "object" ? store : {}; store.settings = fillSettings(store.settings); store.players = store.players && typeof store.players === "object" ? store.players : {};
   for (var id in store.players) { store.players[id] = fixPlayer(store.players[id]); store.players[id].id = id; }
+  if (!store.players[store.last]) store.last = store.players[store.current] ? store.current : null;
   plat = plat || {}; if (store.settings.speakMenus === null) store.settings.speakMenus = !!plat.speakMenus;
   return { store: store, S: store.settings, plat: plat, P: null, page: { id: "signin" }, pv: 1, live: null, dirty: false, sent: {}, news: [], seen: {} };
 }
@@ -126,8 +137,8 @@ function settleTime(G) {
   var P = G.P, ev = [], t = now(G), n = P && P.nest, a; if (!P) return ev; size(P); newDay(G);
   if (weather(G) === "rain") P.plots.forEach(function (x) { if (x) x.w = 1; });
   if (n && t >= n.end) {
-    var k = ANIMAL[n.k], born = []; P.nest = null; for (var i = 0; i < (n.twins ? 2 : 1); i++) { a = newAnimal(G, n.k, true, n.gold && !i); P.animals.push(a); born.push(a); }
-    bump(G, "born", born.length); var text = (n.twins ? "Twins! Two little ones are born: " : "A baby is born: ") + list(born.map(function (x) { return x.name + ", " + an(coat(x) + " " + k.baby); })) + "."; G.news.push(text);
+    var k = ANIMAL[n.k], born = []; P.nest = null; for (var i = 0; i < (n.twins ? 2 : 1); i++) { a = newAnimal(G, n.k, true, n.gold && !i); a.fresh = 1; P.animals.push(a); born.push(a); }
+    bump(G, "born", born.length); var text = (n.twins ? "Twins! Two little ones are born: " : "A baby is born: ") + list(born.map(function (x) { return x.name + ", " + an(coat(x) + " " + k.baby); })) + ". " + (n.twins ? "You can give them other names." : "You can give it another name."); G.news.push(text);
     ev = ev.concat([snd("born"), { after: n.k + "_b" }, say(text)], badge(G, "baby"), n.twins ? badge(G, "twins") : [], seenCoat(G, born), gain(G, 10 + Math.sqrt(k.min)));
   }
   while (P.orders.length < orderMax(P) && t >= P.nextOrder) { P.orders.push(newOrder(G)); if (P.orders.length >= 2) P.nextOrder = t + mins(G, 6); dirty(G); }
@@ -194,13 +205,24 @@ function buyAnimal(G, k) {
   var P = G.P, x = ANIMAL[k], a; if (!x || x.level > P.level) return [];
   if (P.animals.length + (P.nest ? 2 : 0) >= room(P)) return note(G, "Your barn is full. The tool shop can make it bigger.", "bad");
   if (P.coins < x.price) return note(G, cap(an(x.one)) + " costs " + coins(x.price) + ". You need " + (x.price - P.coins) + " more.", "bad");
-  P.coins -= x.price; a = newAnimal(G, k, false, rng() < 0.02); P.animals.push(a); P.feed += x.eats * 2; dirty(G); go(G, "animal", { who: a.id });
-  return [{ hush: true }, snd("cash"), voiceOf(G, a), say("This is " + a.name + ", " + an(coat(a) + " " + x.one) + "." + (x.eats ? " Some feed came along." : ""))].concat(badge(G, "animal"), seenCoat(G, [a]), gain(G, 8));
+  P.coins -= x.price; a = newAnimal(G, k, false, rng() < 0.02); P.animals.push(a); P.feed += x.eats * 2; dirty(G); go(G, "naming", { who: a.id });
+  return [{ hush: true }, snd("cash"), voiceOf(G, a), say("This is " + a.name + ", " + an(coat(a) + " " + x.one) + "." + (x.eats ? " Some feed came along." : "") + " Type another name, or press Enter to keep this one.")].concat(badge(G, "animal"), seenCoat(G, [a]), gain(G, 8));
 }
+// Names. A new animal or pet comes with one, and you are asked once if you would like another.
+function named(P, id) { return PETS[id] ? (P.up[id] ? PETS[id] : null) : by(P.animals, id) || null; }
+function nameOf(P, id) { return PETS[id] ? petName(P, id) : by(P.animals, id).name; }
+function whatIs(G, id) { return PETS[id] ? PETS[id].one : isBaby(G, by(G.P.animals, id)) ? ANIMAL[by(G.P.animals, id).k].baby : ANIMAL[by(G.P.animals, id).k].one; }
+function callOf(G, id) { return PETS[id] ? snd(id) : voiceOf(G, by(G.P.animals, id)); }
+function unnamed(P) { var a = P.animals.filter(function (x) { return x.fresh; })[0]; return a ? a.id : ["dog", "cat"].filter(function (k) { return P.up[k] && !P.pets[k]; })[0] || ""; }
+function onceAsked(G, id) { if (PETS[id]) G.P.pets[id] = petName(G.P, id); else delete by(G.P.animals, id).fresh; dirty(G); }
+function askName(G, id, before) { onceAsked(G, id); go(G, "naming", { who: id }); return [{ hush: true }].concat(before || [], callOf(G, id), say("This is " + nameOf(G.P, id) + ", your " + whatIs(G, id) + ". Type another name, or press Enter to keep this one.")); }
+function setName(G, id, l) { if (PETS[id]) G.P.pets[id] = l; else by(G.P.animals, id).name = l; dirty(G); }
+var CUDDLES = ["{n} leans against your leg, and will not move until tomorrow.", "{n} rolls over. This is clearly the best part of the day."], CUDDLE = { dog: ["{n} wags so hard that the whole back half comes along.", "{n} brings you a stick. It is a small tree."], cat: ["{n} purrs like a very small tractor.", "{n} sits down on your boots. So you are not going anywhere."] };
+function cuddle(G, k) { if (!PETS[k] || !G.P.up[k]) return []; bump(G, "cuddles"); return note(G, rng.pick(CUDDLES.concat(CUDDLE[k])).replace("{n}", petName(G.P, k)), k); }
 function feedAll(G) {
-  var P = G.P, n = 0, t = now(G), hungry = 0, voice = null; P.animals.forEach(function (a) { if (animalState(G, a) !== "hungry") return; hungry++; var x = ANIMAL[a.k], e = x.eats; if (P.feed < e) return; if (!(P.up.cat && rng() < 0.25)) P.feed -= e; a.end = t + mins(G, x.min); n++; voice = voice || a; });
+  var P = G.P, saved = 0, n = 0, t = now(G), hungry = 0, voice = null; P.animals.forEach(function (a) { if (animalState(G, a) !== "hungry") return; hungry++; var x = ANIMAL[a.k], e = x.eats; if (P.feed < e) return; if (P.up.cat && rng() < 0.25) saved += e; else P.feed -= e; a.end = t + mins(G, x.min); n++; voice = voice || a; });
   if (!P.animals.length) return note(G, "You have no animals yet.", "bad"); if (!hungry) return note(G, "Nobody is hungry.", "bad"); if (!n) return note(G, "You do not have enough feed. You have " + P.feed + ".", "bad");
-  bump(G, "fed", n); return note(G, "You fed " + count(n, "animal") + ". " + P.feed + " feed left." + (n < hungry ? " " + count(hungry - n, "animal is", "animals are") + " still hungry." : ""), "feed").concat([voiceOf(G, voice)], gain(G, n));
+  bump(G, "fed", n); return note(G, "You fed " + count(n, "animal") + ". " + P.feed + " feed left." + (n < hungry ? " " + count(hungry - n, "animal is", "animals are") + " still hungry." : "") + (saved ? " " + petName(P, "cat") + " saved " + saved + " of it from the mice." : ""), "feed").concat([voiceOf(G, voice)], gain(G, n));
 }
 function collectAll(G) {
   var P = G.P, got = {}, n = 0, xp = 0, s = "egg", t = now(G); P.animals.forEach(function (a) { if (animalState(G, a) !== "ready") return; var x = ANIMAL[a.k], q = a.love >= 8 ? 2 : a.love >= 4 ? 1 : 0, k = x.gives + ":" + q; got[k] = (got[k] || 0) + (a.gold ? 2 : 1); a.end = x.eats ? 0 : t + mins(G, x.min); P.compost += a.k === "horse" ? 3 : 1; n++; xp += 2 + Math.sqrt(x.min); s = x.sound; });
@@ -251,7 +273,7 @@ function sellRest(G) {
 }
 function buyTool(G, id) {
   var P = G.P, s = by(D.TOOLS, id), l = P.up[id] || 0; if (!s) return []; if (l >= s[2].length) return note(G, "You already have that.", "bad"); if (P.coins < s[2][l]) return note(G, "That costs " + coins(s[2][l]) + ". You need " + (s[2][l] - P.coins) + " more.", "bad");
-  P.coins -= s[2][l]; P.up[id] = l + 1; if (id === "can") P.plots.forEach(function (x) { if (x) x.w = 1; }); if (id === "crow") P.plots.forEach(function (x) { if (x) x.p = 1; }); dirty(G); return note(G, "You bought it: " + low(s[1]) + ". " + s[3], id === "dog" ? "dog" : id === "cat" ? "cat" : "cash");
+  P.coins -= s[2][l]; P.up[id] = l + 1; if (id === "can") P.plots.forEach(function (x) { if (x) x.w = 1; }); if (id === "crow") P.plots.forEach(function (x) { if (x) x.p = 1; }); dirty(G); if (PETS[id]) return askName(G, id, [snd("cash")]); return note(G, "You bought it: " + low(s[1]) + ". " + s[3], "cash");
 }
 
 // ---- The neighbors: orders and stories --------------------------------------------------------------------------------------------------------------------
@@ -271,7 +293,7 @@ function fill(G, i) {
   var P = G.P, o = P.orders[i], f = o && by(D.FOLK, o.who), p, q, pay, ev; if (!o) return []; if (!hasAll(P, o.want)) return note(G, f.name + " wants " + wants(o.want) + "." + missing(P, o.want), "bad");
   q = takeAll(P, o.want); pay = Math.round(o.pay * (1 + q * 0.25)); P.orders.splice(i, 1); P.nextOrder = Math.max(P.nextOrder, now(G) + mins(G, 3)); p = folk(P, o.who); p.h++; bump(G, "orders"); ev = earn(G, pay);
   if (P.cnt.orders >= 10) ev = ev.concat(badge(G, "order10")); if (P.cnt.orders >= 100) ev = ev.concat(badge(G, "order100"));
-  return note(G, f.name + " pays " + coins(pay) + (q >= 1 ? ", with extra for the quality" : "") + ". " + count(p.h, "heart") + " with " + f.name + "." + (storyReady(P, f) ? " " + f.name + " would like to tell you something." : ""), "cash").concat([say(rng.pick(f.thanks), o.who)], gain(G, o.xp), ev);
+  return note(G, f.name + " pays " + coins(pay) + (q >= 1 ? ", with extra for the quality" : "") + ". " + count(p.h, "heart") + " with " + f.name + "." + (storyReady(P, f) ? " " + f.name + " would like to tell you something." : ""), "cash").concat([say(P.cnt.orders % 5 === 3 ? me(P, f.praise) : rng.pick(f.thanks), o.who)], gain(G, o.xp), ev);
 }
 // Who asked for this, and does not have it yet: ", Opal asked for it".
 function asked(P, id) { var l = P.orders.filter(function (o) { return o.want[id] && have(P, id) < o.want[id]; }).map(function (o) { return by(D.FOLK, o.who).name; }); return l.length ? ", " + list(l.filter(function (n, i) { return l.indexOf(n) === i; })) + " asked for it" : ""; }
@@ -292,13 +314,13 @@ function doIt(G, tok) {
   var id = n.who, f = by(D.FOLK, id), x = folk(P, id), c = f.story[x.n]; if (!c) return home(G); x.n++; x.h++; dirty(G);
   return node(G, { title: "With " + f.name, who: id, text: [[id, c[tok === "reply:0" ? 3 : 5]]], opts: [[allTold(P) && !P.bell ? "The whole town is walking to the town hall. Go, too" : "Back to work", "end"]] }, [{ hush: true }, snd("good")], gain(G, 12 + x.n * 8));
 }
-function finale(G) { return node(G, { title: "Noon", who: "bell", text: copy(D.FINALE), opts: [["Stand next to Junie, like a tree", "ring"]] }, [{ hush: true }]); }
+function finale(G) { return node(G, { title: "Noon", who: "bell", text: copy(D.FINALE).map(function (t) { return [t[0], me(G.P, t[1])]; }), opts: [["Stand next to Junie, like a tree", "ring"]] }, [{ hush: true }]); }
 
 // ---- Today: the gift box, the fair, the farm dog -------------------------------------------------------------------------------------------------------------
 function openGift(G) {
   var P = G.P, t, r = rng(), ev = []; if (P.day.gift) return note(G, "You opened the gift box today. There is a new one tomorrow.", "bad"); P.day.gift = true; P.days++;
   if (r < 0.45) { var c = 15 + P.level * 6; t = coins(c); ev = earn(G, c); } else if (r < 0.65) { P.compost += 6; t = "6 compost"; } else if (r < 0.8 && P.animals.length) { P.feed += 10; t = "10 feed"; } else { var id = rng.pick(D.CROPS.filter(function (x) { return x[3] <= P.level + 3; }))[0]; add(P, id, 2, 3); t = things(3, id, 2); }
-  if (P.up.dog) { var d = rng.pick(D.DOG); add(P, d[0], 0, 1 + Math.floor(rng() * 2)); t += ". And your dog " + d[1]; }
+  if (P.up.dog) { var d = rng.pick(D.DOG); add(P, d[0], 0, 1 + Math.floor(rng() * 2)); t += ". And your dog, " + petName(P, "dog") + ", " + d[1]; }
   dirty(G); if (P.days >= 7) ev = ev.concat(badge(G, "days7")); return note(G, "In the gift box, you find " + t + ". This is your morning number " + P.days + ".", "gift").concat(P.up.dog ? [{ after: "dog" }] : [], ev);
 }
 function fairItems(P, f) { return bagKeys(P).filter(function (k) { return ITEM[k.split(":")[0]].kind === f.kind && k.indexOf("boot") !== 0; }); }
@@ -338,7 +360,7 @@ function finish(G) {
   got.forEach(function (id) { add(P, id, 0, L.got[id]); n += L.got[id]; }); back = L.k; go(G, "outside");
   if (back === "walk") {
     bump(G, "walks"); t = got.length ? "You come home with " + wants(L.got) + "." : "You come home with muddy boots and a clear head."; ev = badge(G, "walk"); if (!L.missed) { t += " You did not miss a thing."; ev = ev.concat(badge(G, "clean")); }
-    if (L.bunny) { P.bunnyDay = today(G); ev = ev.concat(badge(G, "lost")); if (P.animals.length < room(P) - (P.nest ? 2 : 0)) { var a = newAnimal(G, "rabbit", true, rng() < 0.1); P.animals.push(a); t += " The lost bunny stays with you. Its name is " + a.name + "."; ev = ev.concat(seenCoat(G, [a])); } else { t += " Junie gives the lost bunny a home, and pays you 60 coins."; ev = ev.concat(earn(G, 60)); } }
+    if (L.bunny) { P.bunnyDay = today(G); ev = ev.concat(badge(G, "lost")); if (P.animals.length < room(P) - (P.nest ? 2 : 0)) { var a = newAnimal(G, "rabbit", true, rng() < 0.1); a.fresh = 1; P.animals.push(a); t += " The lost bunny stays with you. Its name is " + a.name + ", and you can give it another one."; ev = ev.concat(seenCoat(G, [a])); } else { t += " Junie gives the lost bunny a home, and pays you 60 coins."; ev = ev.concat(earn(G, 60)); } }
   } else { var f = n - (L.got.boot || 0); bump(G, "fish", f); t = got.length ? "You pack up. In your bucket: " + wants(L.got) + "." : "The fish were smarter today. But it was nice and quiet."; if (f) ev = badge(G, "fish"); if (L.got.goldfish) ev = ev.concat(badge(G, "golden")); }
   return note(G, t, got.length ? "bag" : "page").concat(gain(G, 3 + n * 1.5), ev);
 }
@@ -353,52 +375,63 @@ function note(G, t, sound) { G.page.note = t; G.pv++; return [{ hush: true }, sn
 function B(label, act, key, main, desc) { if (key && key.length === 1 && label.toUpperCase().indexOf(key.toUpperCase() + ". ") !== 0) label = key.toUpperCase() + ". " + label; return { t: "button", label: label, act: act, key: key || null, main: !!main, desc: desc || null }; }
 function X(s) { return { t: "text", text: s }; }
 function locked(t) { return [snd("bad"), help(t)]; }
-function start(G) { var cur = G.store.current && G.store.players[G.store.current]; if (cur && !cur.pin) { G.P = cur; return arrive(G, "Welcome back, " + cur.name + "."); } return signin(G); }
-function signin(G, t) { G.P = null; go(G, "signin", { note: t || "" }); var n = Object.keys(G.store.players).length; return [{ hush: true }, G.S.music ? { track: "theme" } : { track: null }, say((t ? t + " " : "") + "Welcome to Farm Life. " + (n ? "Whose farm is it? Choose your name, or start a new farm." : "Start a new farm to begin."))]; }
+function start(G) { var cur = G.store.current && G.store.players[G.store.current]; if (cur && !cur.pin && G.S.stay) return signedIn(G, cur); return signin(G); }
+function farmers(G) { var l = G.store.last; return Object.keys(G.store.players).sort(function (a, b) { return (b === l) - (a === l); }); }   // the last one is first, so Enter signs in
+function signin(G, t) { G.P = null; go(G, "signin", { note: t || "" }); var n = farmers(G).length; return [{ hush: true }, G.S.music ? { track: "theme" } : { track: null }, say((t ? t + " " : "") + "Welcome to Farm Life. " + (n ? "Choose your farm to sign in, or start a new one." : "Start a new farm to begin."))]; }
+function taken(G, nm, but) { return Object.keys(G.store.players).some(function (k) { return k !== but && G.store.players[k].name.toLowerCase() === nm.toLowerCase(); }) ? "Somebody called " + nm + " already has a farm here. Choose another name." : ""; }
 function arrive(G, hi) {
   var ev = settleTime(G), P = G.P, f = fields(G), b = barn(G), l = [], w = D.WEATHER[weather(G)]; seenNow(G); if (!P.gave) { P.gave = 1; hi += " There is a present for your farm: " + coins(START) + "!"; dirty(G); }
+  if (!P.farm && !P.tips.farm) { P.tips.farm = 1; dirty(G); hi += " Your farm has no name yet. To give it one, press Y, or the button You and your farm."; }
   if (f.ready) l.push(count(f.ready, "field is", "fields are") + " ready to harvest"); if (b.ready) l.push(count(b.ready, "animal has", "animals have") + " something for you"); if (jobsReady(G).length) l.push("the workshop is done");
   return home(G, hi + " " + w + (l.length ? " " + cap(list(l)) + "." : "")).concat(P.bell ? [snd("townbell", 0, 0.7)] : [snd("rooster", -0.4, 0.5)], ev);
 }
-function home(G, t) { go(G, "home", { note: t || "", news: news(G) }); return [{ hush: true }, { track: null }, say(t || "Your farm. " + coins(G.P.coins) + ".")]; }
-function hello() { return [say("There you are! I am Opal, from the next farm. Your grandmother left you this place. It is a little wild. So was she.", "opal"), say("Everything here grows in real time, also when you are away. Radishes need only two minutes. So let us begin with those.", "opal"), say("Press N. That always brings you to the next thing to do.", "opal")]; }
+function home(G, t) { go(G, "home", { note: t || "", news: news(G) }); return [{ hush: true }, { track: null }, say(t || farmName(G.P) + ". " + coins(G.P.coins) + ".")]; }
+function hello(P) { return [say(me(P, "There you are! You must be the {granddaughter}. I am Opal, from the next farm. Your grandmother left you this place. It is a little wild. So was she."), "opal"), say("Everything here grows in real time, also when you are away. Radishes need only two minutes. So let us begin with those.", "opal"), say("Press N. That always brings you to the next thing to do.", "opal")]; }
 // The next useful thing: one key for the whole farm.
 function next(G) {
   var P = G.P, f = fields(G), b = barn(G), i, s = D.FOLK.filter(function (x) { return storyReady(P, x); })[0];
   if (P.node) return ["Go on: " + low(P.node.title), "resume"]; if (allTold(P) && !P.bell) return ["The whole town is walking to the town hall", "finale"];
   if (P.cnt.harvest && !P.day.gift) return ["Open today's gift box", "gift"]; if (f.ready) return ["Harvest " + count(f.ready, "field"), "harvest"]; for (i = 0; i < P.orders.length; i++) if (hasAll(P, P.orders[i].want)) return ["Bring " + by(D.FOLK, P.orders[i].who).name + " " + wants(P.orders[i].want), "fill:" + i];
-  if (s) return [s.name + " would like to tell you something", "talk:" + s.id]; if (f.empty && P.last && P.coins >= CROP[P.last].cost && P.cnt.plant > 8) return ["Plant " + count(f.empty, "empty field") + ". Choose the seeds", "plantpage"]; if (f.empty) return ["Plant something in " + count(f.empty, "empty field"), "plantpage"];
+  if (s) return [s.name + " would like to tell you something", "talk:" + s.id]; if ((i = unnamed(P))) return ["Choose a name for your " + (PETS[i] ? PETS[i].one : "new " + whatIs(G, i)), "name:" + i]; if (f.empty && P.last && P.coins >= CROP[P.last].cost && P.cnt.plant > 8) return ["Plant " + count(f.empty, "empty field") + ". Choose the seeds", "plantpage"]; if (f.empty) return ["Plant something in " + count(f.empty, "empty field"), "plantpage"];
   if (f.dry) return ["Water " + count(f.dry, "thirsty field"), "water"]; if (f.weeds) return ["Pull the weeds in " + count(f.weeds, "field"), "weed"]; if (f.unfed && P.compost) return ["Spread compost", "compost"]; if (b.ready) return ["Collect from " + count(b.ready, "animal"), "collect"]; if (jobsReady(G).length) return ["Pick up what you made in the workshop", "pickup"];
   if (b.hungry && P.feed) return ["Feed " + count(b.hungry, "hungry animal"), "feed"]; if (b.brush) return ["Brush " + count(b.brush, "animal"), "brush"]; if (P.coins < 15 && bagKeys(P).length) return ["Sell something at the market", "market"]; return ["Take a walk in the forest", "walk"];
 }
 function homeView(G) {
   var P = G.P, p = G.page, n = next(G), f = fields(G), b = barn(G), fair = fairOf(G), ch = P.day.chores.filter(function (c) { return c.done; }).length, fillable = P.orders.filter(function (o) { return hasAll(P, o.want); }).length, x = function (l) { l = l.filter(Boolean); return l.length ? ": " + l.join(", ") : ""; };
-  return { id: "home", title: "Your farm", lines: [p.note, P.name + ", " + low(rank(P)) + ", level " + P.level + ". " + coins(P.coins) + ". " + comma(need(P.level) - P.xp) + " points to the next level.", D.WEATHER[weather(G)]].concat(p.news || []).filter(Boolean), items: [
+  return { id: "home", title: farmName(P), lines: [p.note, P.name + ", " + low(rank(P)) + ", level " + P.level + ". " + coins(P.coins) + ". " + comma(need(P.level) - P.xp) + " points to the next level.", D.WEATHER[weather(G)]].concat(p.news || []).filter(Boolean), items: [
     B("Next: " + low(n[0]), "next", "n", true), B("Fields" + x([f.ready && f.ready + " ready", f.grows && f.grows + " growing", f.empty && f.empty + " empty"]), "fields", "1"), B("Barn" + x([P.animals.length ? count(P.animals.length, "animal") : "no animals yet", b.ready && b.ready + " with something for you", b.hungry && b.hungry + " hungry"]), "barn", "2"),
     B("Workshop" + x([jobsReady(G).length && "something is done", P.jobs.length && P.jobs.length + " of " + benches(P) + " tables busy"]), "work", "3"), B("Market: sell what you have", "market", "4"), B("Neighbors" + x([count(P.orders.length, "order"), fillable && fillable + " you can fill now"]), "orders", "5"), B("Outside: the forest and the pond", "outside", "6"),
     B("Today" + x([P.day.gift ? "" : "a gift box", ch + " of " + P.day.chores.length + " chores done", low(fair.name)]), "today", "7"), B("Tool shop", "shop", "8"), B("Your notebook: bag, badges, stories and more", "book", "9"), B("Gifts from farm to farm", "gifts", "g"),
-    B("Save now", "save", "v"), B("Settings", "settings", "s"), B("Help", "help", "h"), B("Sign out", "signout", "o")].concat(G.plat.canQuit ? [B("Save and quit", "quit", "q")] : []) };
+    B("You and your farm: names, character, PIN", "about", "y"), B("Save your progress", "save", "v"), B("Settings", "settings", "s"), B("Help", "help", "h"), B("Sign out", "signout", "o")].concat(G.plat.canQuit ? [B("Save and quit", "quit", "q")] : []) };
 }
 function amount(P) { return { t: "choose", label: "How many at once", options: [["1", "1"], ["5", "Up to 5"], ["10", "Up to 10"], ["0", "All of them"]], value: String(P.sellBy), act: "sellby" }; }
 function bagLine(P) { var k = bagKeys(P); return k.length ? "In your bag: " + list(k.map(function (x) { var y = x.split(":"); return things(P.bag[x], y[0], +y[1]); })) + "." : "Your bag is empty."; }
 function page(id, title, G, lines, items, back) { return { id: id, title: title, lines: [G.page.note || ""].concat(lines).filter(Boolean), items: items.filter(Boolean).concat([B("Back", back, "b")]), back: back }; }
 function view2(G) {
-  var p = G.page, P = G.P, items = [], ids = Object.keys(G.store.players);
+  var p = G.page, P = G.P, items = [], ids = farmers(G);
   switch (p.id) {
-    case "signin": ids.forEach(function (id) { var x = G.store.players[id]; items.push(B("The farm of " + x.name + ", level " + x.level + (x.pin ? ", with a PIN" : ""), "signin:" + id, null, !items.length)); }); items.push(B("Start a new farm", "newplayer", "n", !items.length)); if (ids.length) items.push(B("Remove a farm", "removeplayers")); items.push(B("Settings", "settings", "s"), B("Help", "help", "h")); if (G.plat.canQuit) items.push(B("Quit", "quit", "q"));
-      return { id: "signin", title: "Farm Life: sign in", lines: [p.note || "", "A quiet farm that grows in real time. Your farm is saved on this device under your name."].filter(Boolean), items: items };
-    case "pin": { var x = G.store.players[p.who]; return { id: "pin", title: "The farm of " + x.name, lines: [p.note || "Type your PIN, then press Enter."], items: [{ t: "entry", id: "pin", label: "PIN", secret: true, submit: "pinok" }, B("Sign in", "pinok", null, true), B("Back", "signinpage")], back: "signinpage" }; }
-    case "newplayer": return { id: "newplayer", title: "New farm", lines: [p.note || "What is your name? A PIN is not needed, but with one, nobody else can play on your farm."], items: [{ t: "entry", id: "name", label: "Your name", submit: "create" }, { t: "entry", id: "pin", label: "PIN (you may leave it empty)", secret: true, submit: "create", later: true }, B("Open the gate", "create", null, true), B("Back", "signinpage")], back: "signinpage" };
-    case "remove": ids.forEach(function (id) { items.push(B("Remove the farm of " + G.store.players[id].name, "askremove:" + id)); }); items.push(B("Back", "signinpage", null, true)); return { id: "remove", title: "Remove a farm", lines: ["Everything on that farm will be deleted."], items: items, back: "signinpage" };
-    case "askremove": { var y = G.store.players[p.who]; return { id: "askremove", title: "Remove the farm of " + y.name + "?", lines: ["This cannot be undone."].concat(p.note ? [p.note] : []), items: (y.pin ? [{ t: "entry", id: "pin", label: "PIN of " + y.name, secret: true, submit: "doremove" }] : []).concat([B("No, keep it", "removeplayers", null, true), B("Yes, remove it", "doremove")]), back: "removeplayers" }; }
+    case "signin": ids.forEach(function (id) { var x = G.store.players[id]; items.push(B("Sign in to " + place(x) + ", level " + x.level + (x.pin ? ", with a PIN" : ""), "signin:" + id, null, !items.length)); }); items.push(B("Start a new farm", "newplayer", "n", !items.length)); if (ids.length) items.push(B("Remove a farm", "removeplayers")); items.push(B("Settings", "settings", "s"), B("Help", "help", "h")); if (G.plat.canQuit) items.push(B("Quit", "quit", "q"));
+      return { id: "signin", title: "Farm Life: sign in", lines: [p.note || "", "A quiet farm that grows in real time. Your progress is saved by itself, on this device, under your name."].filter(Boolean), items: items };
+    case "pin": { var x = G.store.players[p.who]; return { id: "pin", title: "Sign in to " + place(x), lines: [p.note || "Type your PIN, then press Enter."], items: [{ t: "entry", id: "pin", label: "PIN", secret: true, submit: "pinok" }, B("Sign in", "pinok", null, true), B("Back", "signinpage")], back: "signinpage" }; }
+    // A new farm: one question on each page.
+    case "newplayer": return { id: "newplayer", title: "New farm: your name", lines: [p.note || "What is your name? Type it, then press Enter."], items: [{ t: "entry", id: "name", label: "Your name", value: p.v.name, submit: "newfarm" }, B("Next", "newfarm", null, true), B("Back", "signinpage")], back: "signinpage" };
+    case "newfarm": return { id: "newfarm", title: "New farm: its name", lines: ["Hello, " + p.v.name + "! What is the name of your farm? You can leave it empty, and choose one later."], items: [{ t: "entry", id: "farm", label: "Name of your farm", value: p.v.farm, submit: "newwho" }, B("Next", "newwho", null, true), B("Back", "newplayer")], back: "newplayer" };
+    case "newwho": return { id: "newwho", title: "New farm: who are you?", lines: ["Who are you on your farm? The neighbors talk about you that way, and you look that way in the pictures."], items: Object.keys(WHO).map(function (w, i) { return B(WHO[w], "newpin:" + w, String(i + 1), p.v.me ? p.v.me === w : !i); }).concat([B("Back", "newfarm", "b")]), back: "newfarm" };
+    case "newpin": return { id: "newpin", title: "New farm: a PIN?", lines: ["With a PIN, only you can sign in to your farm. You do not need one. Leave it empty, and press Enter."], items: [{ t: "entry", id: "pin", label: "PIN (you may leave it empty)", secret: true, submit: "create" }, B("Open the gate", "create", null, true), B("Back", "newwho")], back: "newwho" };
+    case "remove": ids.forEach(function (id) { items.push(B("Remove " + place(G.store.players[id]), "askremove:" + id)); }); items.push(B("Back", "signinpage", null, true)); return { id: "remove", title: "Remove a farm", lines: ["Everything on that farm will be deleted."], items: items, back: "signinpage" };
+    case "askremove": { var y = G.store.players[p.who]; return { id: "askremove", title: "Remove " + place(y) + "?", lines: ["This cannot be undone."].concat(p.note ? [p.note] : []), items: (y.pin ? [{ t: "entry", id: "pin", label: "PIN of " + y.name, secret: true, submit: "doremove" }] : []).concat([B("No, keep it", "removeplayers", null, true), B("Yes, remove it", "doremove")]), back: "removeplayers" }; }
     case "home": return homeView(G);
     case "live": return liveView(G);
     case "node": return nodeView(G);
     case "fields": { var f = fields(G); return page("fields", "Fields", G, [count(P.plots.length, "field") + ". " + count(P.compost, "compost", "compost") + ". " + coins(P.coins) + "."], [B("Plant" + (f.empty ? ": " + count(f.empty, "empty field") : ""), "plantpage", "p", !f.ready && !!f.empty), P.last ? B("Plant " + CROP[P.last].many + " again", "plant:" + P.last, "a") : B("Plant radishes", "plant:radish", "a"), B("Harvest" + (f.ready ? ": " + count(f.ready, "field is", "fields are") + " ready" : ": nothing ready yet"), "harvest", "h", !!f.ready), B("Water" + (f.dry ? ": " + f.dry + " thirsty" : ""), "water", "w"), B("Pull weeds" + (f.weeds ? ": in " + count(f.weeds, "field") : ""), "weed", "d"), B("Spread compost" + (f.unfed ? ": " + f.unfed + " without it" : ""), "compost", "c")].concat(groups(G).map(X)), "home"); }
     case "plant": { var l = D.CROPS.filter(function (c) { return c[3] <= P.level; }).reverse(), after = D.CROPS.filter(function (c) { return c[3] > P.level; })[0]; return page("plant", "Choose seeds", G, [count(fields(G).empty, "empty field") + ". " + coins(P.coins) + ". Every field gives three of what you plant."], [{ t: "check", label: "Fill all empty fields at once", value: P.fillAll, act: "fillall" }].concat(l.map(function (c, i) { var o = CROP[c[0]]; return B(cap(o.many) + ": " + coins(o.cost) + " a field, " + dur(mins(G, o.min)) + (inSeason(G, o.id) ? ", in season" : "") + (o.id === P.day.hot ? ", the market pays double today" : "") + asked(P, o.id), "plant:" + o.id, i < 9 ? String(i + 1) : null, !i); }), after ? [X("On level " + after[3] + ", you get seeds for " + after[2] + ".")] : []), "fields"); }
-    case "barn": { var b = barn(G); return page("barn", "Barn", G, [count(P.animals.length, "animal") + ", room for " + room(P) + ". " + P.feed + " feed.", P.nest ? "There is a nest for " + an(ANIMAL[P.nest.k].baby) + ": " + dur(P.nest.end - now(G)) + "." : ""], [B("Collect" + (b.ready ? ": " + b.ready + " have something for you" : ": nothing yet"), "collect", "c", !!b.ready), B("Feed everybody" + (b.hungry ? ": " + b.hungry + " hungry" : ""), "feed", "f", !b.ready && !!b.hungry), B("Brush everybody" + (b.brush ? ": " + b.brush + " would like that" : ""), "brush", "r"), B("Call the animals home: play by ear", "callhome", "h"), B("Buy 10 feed for 12 coins", "buyfeed", "k"), have(P, "wheat") ? B("Turn a bundle of wheat into 8 feed. You have " + have(P, "wheat"), "mill", "w") : null, B("Buy an animal", "animals", "a", !P.animals.length)].concat(P.animals.map(function (a) { return B(a.name + ", " + kindName(G, a) + ", " + count(a.love, "heart") + ", " + animalText(G, a), "animal:" + a.id); })), "home"); }
+    case "barn": { var b = barn(G); return page("barn", "Barn", G, [count(P.animals.length, "animal") + ", room for " + room(P) + ". " + P.feed + " feed.", P.nest ? "There is a nest for " + an(ANIMAL[P.nest.k].baby) + ": " + dur(P.nest.end - now(G)) + "." : ""], [B("Collect" + (b.ready ? ": " + b.ready + " have something for you" : ": nothing yet"), "collect", "c", !!b.ready), B("Feed everybody" + (b.hungry ? ": " + b.hungry + " hungry" : ""), "feed", "f", !b.ready && !!b.hungry), B("Brush everybody" + (b.brush ? ": " + b.brush + " would like that" : ""), "brush", "r"), B("Call the animals home: play by ear", "callhome", "h"), B("Buy 10 feed for 12 coins", "buyfeed", "k"), have(P, "wheat") ? B("Turn a bundle of wheat into 8 feed. You have " + have(P, "wheat"), "mill", "w") : null, B("Buy an animal", "animals", "a", !P.animals.length)].concat(P.animals.map(function (a) { return B(a.name + ", " + kindName(G, a) + ", " + count(a.love, "heart") + ", " + animalText(G, a), "animal:" + a.id); })).concat(["dog", "cat"].filter(function (k) { return P.up[k]; }).map(function (k) { return B(petName(P, k) + ", your " + PETS[k].one, "petpage:" + k); })), "home"); }
+    case "naming": if (!named(P, p.who)) return page("naming", "Barn", G, ["That animal is not here."], [], "barn"); return page("naming", "A name for your " + (PETS[p.who] ? PETS[p.who].one : "new " + whatIs(G, p.who)), G, ["This is " + nameOf(P, p.who) + (PETS[p.who] ? "" : ", " + an(kindName(G, by(P.animals, p.who)))) + ". Type another name, or keep this one."], [{ t: "entry", id: "name", label: "Name", value: nameOf(P, p.who), max: 20, submit: "named:" + p.who }, B("This is the name", "named:" + p.who, null, true)], "barn");
+    case "petpage": { var pk = PETS[p.who]; return page("petpage", petName(P, pk.id), G, [petName(P, pk.id) + " is your " + pk.one + ". " + by(D.TOOLS, pk.id)[3]], [B("Pet " + petName(P, pk.id), "cuddle:" + pk.id, "p", true), B("Listen to " + petName(P, pk.id), "listen:" + pk.id, "l"), { t: "entry", id: "name", label: "New name", value: petName(P, pk.id), max: 20, submit: "rename:" + pk.id, later: true }, B("Change the name", "rename:" + pk.id)], "barn"); }
+    case "about": return page("about", "You and your farm", G, ["Change what you like, then save it. Your coins, fields and animals stay as they are."], [{ t: "entry", id: "farm", label: "Name of your farm", value: P.farm, submit: "aboutok" }, { t: "entry", id: "name", label: "Your name", value: P.name, submit: "aboutok", later: true }, { t: "choose", label: "Who you are on your farm", options: Object.keys(WHO).map(function (w) { return [w, WHO[w]]; }), value: P.me, act: "me" },
+      { t: "entry", id: "pin", label: P.pin ? "New PIN (leave it empty to keep the old one)" : "PIN for signing in (you may leave it empty)", secret: true, submit: "aboutok", later: true }, B("Save the changes", "aboutok", null, true), P.pin ? B("Take the PIN away", "nopin") : null], "home");
     case "animals": return page("animals", "Buy an animal", G, [coins(P.coins) + ". " + count(P.animals.length, "animal") + ", room for " + room(P) + "."], D.ANIMALS.map(function (a, i) { var o = ANIMAL[a[0]], g = ITEM[o.gives]; return o.level <= P.level ? B(cap(an(o.one)) + ", " + coins(o.price) + ". Gives " + an(g.one) + " every " + dur(mins(G, o.min)), "buy:" + o.id, String(i + 1), !i) : X(cap(o.many) + " come on level " + o.level + "."); }), "barn");
-    case "animal": { var a = by(P.animals, p.who); if (!a) return page("animal", "Barn", G, ["That animal is not here."], [], "barn"); var k = ANIMAL[a.k]; return page("animal", a.name, G, [cap(an(kindName(G, a))) + ", " + count(a.love, "heart") + " of 10, " + animalText(G, a) + ".", a.love >= 8 ? "Everything from " + a.name + " is excellent." : a.love >= 4 ? "Everything from " + a.name + " is good. From eight hearts, it is excellent." : "From four hearts, everything from " + a.name + " is good."], [B("Brush and pet " + a.name, "pet:" + a.id, "p", true), B("Listen to " + a.name, "listen:" + a.id, "l"), isBaby(G, a) ? null : B("Have a little " + k.baby, "breed:" + a.id, "h"), { t: "entry", id: "name", label: "New name", submit: "rename:" + a.id, later: true }, B("Change the name", "rename:" + a.id), B("Find a new home for " + a.name, "askgive:" + a.id)], "barn"); }
+    case "animal": { var a = by(P.animals, p.who); if (!a) return page("animal", "Barn", G, ["That animal is not here."], [], "barn"); var k = ANIMAL[a.k]; return page("animal", a.name, G, [cap(an(kindName(G, a))) + ", " + count(a.love, "heart") + " of 10, " + animalText(G, a) + ".", a.love >= 8 ? "Everything from " + a.name + " is excellent." : a.love >= 4 ? "Everything from " + a.name + " is good. From eight hearts, it is excellent." : "From four hearts, everything from " + a.name + " is good."], [B("Brush and pet " + a.name, "pet:" + a.id, "p", true), B("Listen to " + a.name, "listen:" + a.id, "l"), isBaby(G, a) ? null : B("Have a little " + k.baby, "breed:" + a.id, "h"), { t: "entry", id: "name", label: "New name", value: a.name, max: 20, submit: "rename:" + a.id, later: true }, B("Change the name", "rename:" + a.id), B("Find a new home for " + a.name, "askgive:" + a.id)], "barn"); }
     case "askgive": { var z = by(P.animals, p.who); return { id: "askgive", title: "A new home for " + z.name + "?", lines: ["A kind family will take " + z.name + ", and gives you " + coins(Math.round(ANIMAL[z.k].price / 2)) + "."], items: [B("No, " + z.name + " stays", "animal:" + z.id, null, true), B("Yes, say goodbye", "give:" + z.id)], back: "animal:" + z.id }; }
     case "work": { var rs = D.RECIPES.filter(function (r) { return r[3] <= P.level; }).reverse(), nx = D.RECIPES.filter(function (r) { return r[3] > P.level; }).sort(function (q, r) { return q[3] - r[3]; })[0], rd = jobsReady(G).length; return page("work", "Workshop", G, [count(benches(P), "work table") + "."].concat(P.jobs.map(function (j) { return cap(things(j.n, j.r, j.q)) + ": " + (now(G) >= j.end ? "done." : "ready in " + dur(j.end - now(G)) + "."); })), [B("Pick up what is done" + (rd ? "" : ": nothing yet"), "pickup", "u", !!rd), { t: "choose", label: "How many at once", options: [["1", "1"], ["2", "Up to 2"], ["3", "Up to 3"], ["5", "Up to 5"], ["10", "Up to 10"]], value: String(P.batch), act: "batch" }].concat(rs.map(function (r, i) { var o = REC[r[0]]; return B(cap(an(o.one)) + ": " + wants(o.needs) + ". " + dur(mins(G, o.min)) + ". " + (hasAll(P, o.needs) ? "You have everything" : "Not enough yet") + asked(P, o.id), "craft:" + o.id, i < 9 ? String(i + 1) : null, !rd && !i); }), nx ? [X("On level " + nx[3] + ", you learn to make " + nx[2] + ".")] : []), "home"); }
     case "market": { var ks = bagKeys(P); return page("market", "Market", G, ["Today, the market pays double for " + ITEM[P.day.hot].many + ". You have " + coins(P.coins) + "."], [ks.length ? B("Sell everything that no neighbor asked for", "sellrest", "a", true) : X("Your bag is empty."), ks.length ? amount(P) : null].concat(ks.map(function (k, i) { var c = k.split(":"); return B(cap(things(P.bag[k], c[0], +c[1])) + ", " + coins(price(G, c[0], +c[1])) + " each", "sell:" + k, i < 9 ? String(i + 1) : null); })), "home"); }
@@ -451,7 +484,8 @@ function helpLines() {
     "Outside, you play live, by ear. A sound on your left: press Left. On your right: press Right. A creaking log: Up. A swishing branch: Down. At the pond, wait for the splash with the bell, and press Space. R tells you what is there. In Settings, you can choose how much time you have, or No rush.",
     "Under Today, there is a gift box every day, three chores, and the fair of the month. If you miss a day, you lose nothing.",
     "Gifts from farm to farm are codes. They carry the gift inside, so nothing goes over the internet.",
-    "Your farm saves by itself. Everything stays on this device. There is nothing to buy with real money.",
+    "When the game starts, you sign in: your last farm is the first button. Several people can have a farm on this device, each with a PIN if they like. If you are the only one, turn on Stay signed in, in Settings.", "Your progress saves by itself, all the time, and also when you sign out or quit. V on the home page saves it right now. Everything stays on this device. There is nothing to buy with real money.",
+    "With Y on the home page, you can change the name of your farm, your own name, who you are, and your PIN. Every new animal can get a name from you, and so can the dog and the cat. You can change a name later, on the page of the animal.",
     "F1 is help. F2 turns the app voice on and off. F3 turns sounds on and off. F4 turns background sounds on and off.",
     "The animals are real recordings. Everything else you hear, and all the music, is made by the game.",
     "Farm Life " + VERSION + ". Copyright (C) 2026 Carol and Josh (jhdrummer3). Free software, GNU AGPL version 3 or later. All people in it are made up."];
@@ -460,6 +494,7 @@ function settingsView(G) {
   var S = G.S, pl = G.plat, ck = function (label, k) { return { t: "check", label: label, value: S[k], act: "set:" + k }; }, opts = function (o) { return Object.keys(o).map(function (k) { return [k, o[k]]; }); }, items = [
     { t: "choose", label: "How fast the farm grows", options: opts(PACES), value: S.pace, act: "pace" }, { t: "choose", label: "How fast the forest and the pond are", options: opts(LEVELS), value: S.level, act: "level" }, ck("No rush: the forest and the pond wait for you", "noRush"), ck("I live in the southern half of the world, where summer is in January", "south"), ck("Tell me when something is ready while I play", "tell")];
   if (pl.name !== "web") items.push(ck("Notifications when something is ready while the game is closed. Never at night", "notify"));
+  items.push(ck("Stay signed in: open my farm at once, if it has no PIN", "stay"));
   items.push(ck("The neighbors and the narrator speak", "voicesOn"), { t: "choose", label: "Whose voice", options: (pl.piper ? [["piper", "AI voices (Piper), several different ones. Each downloads the first time, about 60 to 120 MB."]] : []).concat([["reader", "Your screen reader's voice"], ["system", pl.name === "android" ? "The phone's voices" : "The computer's voices"]]), value: S.voiceKind === "piper" && !pl.piper ? "system" : S.voiceKind, act: "voicekind" });
   if (pl.piperMissing) items.push(X("The natural AI voices (Piper) are not installed, so your computer's voices are used. Run the Linux installer again to add them."));
   D.ROLES.forEach(function (r) { if (pl.piper) items.push({ t: "choose", label: r.name + ": voice", options: D.PIPER_VOICES, value: S.voices[r.id], act: "voice:" + r.id }); else if (pl.phoneVoices && pl.phoneVoices.length) items.push({ t: "choose", label: r.name + ": voice", options: [["", "The phone's own voice"]].concat(pl.phoneVoices), value: S.phoneVoices[r.id] || "", act: "phonevoice:" + r.id }); });
@@ -476,15 +511,18 @@ function act2(G, a, value, values) {
   var i = a.indexOf(":"), cmd = i < 0 ? a : a.slice(0, i), arg = i < 0 ? "" : a.slice(i + 1), P = G.P, S = G.S, H = { hush: true }, x; values = values || {};
   switch (cmd) {
     case "signinpage": return signin(G);
-    case "signout": dirty(G); G.store.current = null; return signin(G, "Signed out. Your farm is saved, and goes on growing.");
+    case "signout": dirty(G); G.store.current = null; return signin(G, "Signed out. Your progress is saved, and your farm goes on growing.");
     case "signin": x = G.store.players[arg]; if (!x) return signin(G); if (x.pin) { go(G, "pin", { who: arg }); return [H, { track: null }, help("Type your PIN, " + x.name + ".")]; } return signedIn(G, x);
     case "pinok": x = G.store.players[G.page.who]; if (!x) return signin(G); if (hash(x.id + String(values.pin || "").trim()) === x.pin) return signedIn(G, x); go(G, "pin", { who: x.id, note: "That PIN is not right. Try again." }); return locked("That PIN is not right. Try again.");
-    case "newplayer": go(G, "newplayer"); return [H, { track: null }, help("New farm. Type your name.")];
-    case "create": { var nm = String(values.name || "").trim().slice(0, 30), bad = !nm ? "Please type your name first." : Object.keys(G.store.players).some(function (k) { return G.store.players[k].name.toLowerCase() === nm.toLowerCase(); }) ? "There is already a farm with that name. Choose another." : ""; if (bad) { go(G, "newplayer", { note: bad }); return locked(bad); }
-      var np = newPlayer(nm, String(values.pin || "").trim()); G.store.players[np.id] = np; G.P = np; G.store.current = np.id; dirty(G); settleTime(G); seenNow(G); home(G, "Welcome to your farm, " + nm + "!"); return [H, { track: null }, snd("rooster", -0.4, 0.8)].concat(hello()); }
+    case "newplayer": case "newfarm": case "newwho": case "newpin": case "create": {
+      var v = /^new/.test(G.page.id) ? Object.assign({}, G.page.v) : {}, bad; ["name", "farm"].forEach(function (k) { if (k in values) v[k] = clean(values[k]); }); if (cmd === "newpin" && WHO[arg]) v.me = arg;
+      if (cmd === "newplayer") { go(G, cmd, { v: v }); return [H, { track: null }, help("New farm. Type your name.")]; }
+      bad = !v.name ? "Please type your name first." : taken(G, v.name); if (bad) { go(G, "newplayer", { v: v, note: bad }); return locked(bad); }
+      if (cmd !== "create") { go(G, cmd, { v: v }); return [H, snd("page", 0, 0.6), help(cmd === "newfarm" ? "Hello, " + v.name + "! Type the name of your farm." : cmd === "newwho" ? "Who are you on your farm?" : "You can type a PIN, or leave it empty. Then press Enter.")]; }
+      var np = newPlayer(v.name, String(values.pin || "").trim()); np.farm = v.farm || ""; np.me = v.me || "other"; G.store.players[np.id] = np; G.P = np; G.store.current = G.store.last = np.id; dirty(G); settleTime(G); seenNow(G); home(G, "Welcome to " + (np.farm || "your farm") + ", " + np.name + "!"); return [H, { track: null }, snd("rooster", -0.4, 0.8), say(G.page.note)].concat(hello(np)); }
     case "removeplayers": go(G, "remove"); return [help("Remove a farm.")];
     case "askremove": if (!G.store.players[arg]) return signin(G); go(G, "askremove", { who: arg }); return [help("Are you sure? This cannot be undone.")];
-    case "doremove": x = G.store.players[G.page.who]; if (x && x.pin && hash(x.id + String(values.pin || "").trim()) !== x.pin) { go(G, "askremove", { who: x.id, note: "That PIN is not right." }); return locked("That PIN is not right."); } if (x) delete G.store.players[x.id]; if (x && G.store.current === x.id) G.store.current = null; dirty(G); return signin(G, x ? "The farm of " + x.name + " was removed." : "");
+    case "doremove": x = G.store.players[G.page.who]; if (x && x.pin && hash(x.id + String(values.pin || "").trim()) !== x.pin) { go(G, "askremove", { who: x.id, note: "That PIN is not right." }); return locked("That PIN is not right."); } if (x) delete G.store.players[x.id]; if (x && G.store.current === x.id) G.store.current = null; if (x && G.store.last === x.id) G.store.last = null; dirty(G); return signin(G, x ? cap(place(x)) + (x.farm ? "," : "") + " was removed." : "");
     case "quit": dirty(G); return [{ quit: true }];
     case "help": go(G, "help"); return [H, help("Help. Escape goes back.")];
     case "settings": go(G, "settings"); return [H, help("Settings. Changes are saved by themselves.")];
@@ -503,7 +541,15 @@ function act3(G, cmd, arg, value, values, H) {
   var P = G.P, x, l;
   switch (cmd) {
     case "home": return G.live ? liveKey(G, "escape") : home(G);
-    case "save": dirty(G); return [snd("good"), help("Saved. " + P.name + ", your farm is safe.")];
+    case "save": dirty(G); G.askedSave = true; return note(G, "Your progress is saved: " + place(P) + ", level " + P.level + ", " + coins(P.coins) + ".", "good");
+    case "about": go(G, "about"); return [H, snd("page", 0, 0.6), help("You and your farm. The name of your farm is first.")];
+    case "me": if (WHO[value]) P.me = value; dirty(G); return [];
+    case "aboutok": { var nm = "name" in values ? clean(values.name) : P.name, no = !nm ? "You need a name." : taken(G, nm, P.id), pin = String(values.pin || "").trim(); if (no) { note(G, no); return locked(no); } P.name = nm; if ("farm" in values) P.farm = clean(values.farm); if (pin) P.pin = hash(P.id + pin); dirty(G); x = "Saved. This is " + place(P) + "." + (pin ? " Your new PIN counts from now on." : ""); go(G, "home", {}); return note(G, x, "good"); }
+    case "nopin": P.pin = 0; dirty(G); return note(G, "The PIN is gone. Everybody at this device can sign in to your farm now.", "good");
+    case "name": return named(P, arg) ? askName(G, arg) : home(G);
+    case "named": if (!named(P, arg)) return []; setName(G, arg, clean(values.name, 20) || nameOf(P, arg)); x = unnamed(P); l = "The name is " + nameOf(P, arg) + "."; if (x && !PETS[x]) return askName(G, x, [say(l)]); go(G, PETS[arg] ? "petpage" : "animal", { who: arg }); return note(G, l, "good").concat([callOf(G, arg)]);
+    case "petpage": if (!PETS[arg] || !P.up[arg]) return []; if (!P.pets[arg]) return askName(G, arg); go(G, "petpage", { who: arg }); return [H, snd(arg), say(petName(P, arg) + ", your " + PETS[arg].one + ".")];
+    case "cuddle": return cuddle(G, arg);
     case "next": return act3(G, next(G)[1].split(":")[0], next(G)[1].split(":").slice(1).join(":"), null, {}, H);
     case "k": return G.live ? liveKey(G, arg) : [];
     case "resume": if (!P.node) return home(G); go(G, "node"); return [H].concat(sayNode(P.node));
@@ -521,8 +567,8 @@ function act3(G, cmd, arg, value, values, H) {
     case "buyfeed": if (P.coins < 12) return note(G, "Feed costs 12 coins. You have " + P.coins + ".", "bad"); P.coins -= 12; P.feed += 10; dirty(G); return note(G, "You have " + P.feed + " feed now.", "bag");
     case "mill": if (!have(P, "wheat")) return []; take(P, "wheat", 1); P.feed += 8; dirty(G); return note(G, "You have " + P.feed + " feed now.", "feed");
     case "animal": x = by(P.animals, arg); if (!x) return []; go(G, "animal", { who: arg }); return [H, voiceOf(G, x), say(x.name + ", " + kindName(G, x) + ", " + count(x.love, "heart") + ".")];
-    case "pet": x = by(P.animals, arg); return x ? brushAll(G, x) : []; case "listen": x = by(P.animals, arg); return x ? [voiceOf(G, x)] : []; case "breed": x = by(P.animals, arg); return x ? breed(G, x) : [];
-    case "rename": x = by(P.animals, arg); l = String(values.name || "").trim().slice(0, 20); if (!x) return []; if (!l) return note(G, "Type the new name first.", "bad"); x.name = l; dirty(G); return note(G, "This is " + l + " now.", "good").concat([voiceOf(G, x)]);
+    case "pet": x = by(P.animals, arg); return x ? brushAll(G, x) : []; case "listen": return named(P, arg) ? [callOf(G, arg)] : []; case "breed": x = by(P.animals, arg); return x ? breed(G, x) : [];
+    case "rename": l = clean(values.name, 20); if (!named(P, arg)) return []; if (!l) return note(G, "Type the new name first.", "bad"); setName(G, arg, l); return note(G, "This is " + l + " now.", "good").concat([callOf(G, arg)]);
     case "askgive": x = by(P.animals, arg); if (!x) return []; go(G, "askgive", { who: arg }); return [H, help("Are you sure?")];
     case "give": x = by(P.animals, arg); if (!x || G.page.id !== "askgive") return []; P.animals.splice(P.animals.indexOf(x), 1); go(G, "barn"); l = Math.round(ANIMAL[x.k].price / 2); return note(G, x.name + " has a new home. You get " + coins(l) + ".", "cash").concat(earn(G, l));
     case "callhome": return outside(G, "home"); case "walk": return outside(G, "walk"); case "pond": return outside(G, "pond");
@@ -541,7 +587,7 @@ function act3(G, cmd, arg, value, values, H) {
   }
   return [];
 }
-function signedIn(G, p) { G.P = p; G.store.current = p.id; dirty(G); return [{ track: null }].concat(arrive(G, "Welcome back, " + p.name + ".")); }
+function signedIn(G, p) { G.P = p; G.store.current = G.store.last = p.id; dirty(G); return [{ track: null }].concat(arrive(G, "Welcome back" + (p.farm ? " to " + p.farm : "") + ", " + p.name + ".")); }
 function key2(G, k) {
   var S = G.S;
   if (k === "f1") { if (G.live) return [{ hush: true }, say(K.HELP[G.live.k])]; return act2(G, "help"); }
@@ -568,9 +614,10 @@ function short(l) { var w = l.map(function (c) { return c[2]; }); return w.lengt
 // Nothing at night: what is ready between ten in the evening and eight in the morning is told at eight.
 function daytime(t) { var d = new Date(t), h = d.getHours(); if (h >= 8 && h < 22) return t; if (h >= 22) d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); return d.getTime(); }
 function leaving(G) {
-  var t = now(G), l, out = []; if (!G.P || !G.S.notify) return null; l = coming(G).filter(function (c) { return c[0] > t; }).map(function (c) { return [daytime(c[0])].concat(c.slice(1)); }).sort(function (a, b) { return a[0] - b[0]; });
+  // Whoever only came to the sign-in page is still told about the farm that was open last. After signing out, nobody is.
+  var t = now(G), l, out = [], cur = G.P || G.store.players[G.store.current]; if (!cur || !G.S.notify) return null; if (!G.P) G = Object.assign({}, G, { P: cur }); l = coming(G).filter(function (c) { return c[0] > t; }).map(function (c) { return [daytime(c[0])].concat(c.slice(1)); }).sort(function (a, b) { return a[0] - b[0]; });
   l.forEach(function (c) { var o = out[out.length - 1]; if (o && c[0] - o.first < 20 * MIN) { o.l.push(c); o.at = c[0]; } else out.push({ first: c[0], at: c[0], l: [c] }); });
-  out = out.slice(0, 8).map(function (o) { return { at: o.at, text: "Ready on your farm: " + list(short(o.l)) + "." }; }); return out.length ? out : null;
+  out = out.slice(0, 8).map(function (o) { return { at: o.at, text: "Ready " + (cur.farm ? "at " + cur.farm : "on your farm") + ": " + list(short(o.l)) + "." }; }); return out.length ? out : null;
 }
 
 // ---- The background sound of each page. Only changes are sent ------------------------------------------------------------------------------------------------------------------------
@@ -582,16 +629,16 @@ function settle(G, ev) {
 
 // ---- The picture: what draw.js shows. Everything in it is also spoken ------------------------------------------------------------------------------------------------------------------
 function picture(G) {
-  var P = G.P, id = G.page.id, L = G.live, h = new Date(now(G)).getHours(), s = { kind: "farm", weather: weather(G), night: h < 6 || h >= 21, snow: weather(G) === "snow", bell: !!(P && P.bell) }, t = now(G);
+  var P = G.P, id = G.page.id, L = G.live, h = new Date(now(G)).getHours(), s = { kind: "farm", weather: weather(G), night: h < 6 || h >= 21, snow: weather(G) === "snow", bell: !!(P && P.bell), me: P ? P.me : "" }, t = now(G);
   if (L) { s.kind = L.k; s.cue = L.cue ? L.cue.id : ""; s.side = L.cue ? L.cue.key : L.phase === "fight" ? L.side : ""; s.last = L.last; s.phase = L.phase || ""; s.foot = L.foot; s.sound = L.cue ? L.cue.sound : ""; s.left = L.k === "pond" ? L.casts : L.cues.length - L.i; return s; }
-  if (/^(signin|home|today|orders|shop|market|town)$/.test(id)) { s.animals = P ? P.animals.slice(0, 6).map(function (a) { return a.k; }) : ["hen", "cow", "sheep"]; s.plots = P ? plotPics(G, t) : []; return s; }
+  if (/^(signin|home|about|today|orders|shop|market|town)$/.test(id)) { s.animals = P ? P.animals.slice(0, 6).map(function (a) { return a.k; }) : ["hen", "cow", "sheep"]; s.plots = P ? plotPics(G, t) : []; return s; }
   if (id === "fields" || id === "plant") { s.kind = "fields"; s.plots = plotPics(G, t); return s; }
-  if (id === "barn" || id === "animal") { s.kind = "barn"; s.animals = (id === "animal" ? P.animals.filter(function (a) { return a.id === G.page.who; }) : P.animals.slice(0, 12)).map(function (a) { return { k: a.k, coat: coat(a), baby: isBaby(G, a), name: a.name, love: a.love }; }); return s.animals.length ? s : null; }
+  if (id === "barn" || id === "animal" || id === "naming") { s.kind = "barn"; s.animals = (id !== "barn" ? P.animals.filter(function (a) { return a.id === G.page.who; }) : P.animals.slice(0, 12)).map(function (a) { return { k: a.k, coat: coat(a), baby: isBaby(G, a), name: a.name, love: a.love }; }); return s.animals.length ? s : null; }
   if (id === "node" && P.node) { s.kind = P.node.who === "bell" ? "bell" : "talk"; s.who = P.node.who; return s; } return null;
 }
 function plotPics(G, t) { return G.P.plots.map(function (x) { return x ? { c: x.c, k: clamp((t - x.at) / (x.end - x.at), 0, 1), weeds: plotState(G, x) === "weeds", w: x.w } : null; }); }
 function view(G) { var v = view2(G); v.scene = picture(G); return v; }
-return { VERSION: VERSION, NAME: NAME, ROLES: D.ROLES, PIPER_VOICES: D.PIPER_VOICES, newGame: newGame, view: view, picture: picture, rank: rank, leaving: leaving, autoKey: function (G) { return G.live ? K.autoKey(G.live) : null; },
+return { VERSION: VERSION, NAME: NAME, NOT_SAVED: "Your progress could not be saved. Is this device full?", ROLES: D.ROLES, PIPER_VOICES: D.PIPER_VOICES, newGame: newGame, view: view, picture: picture, rank: rank, leaving: leaving, autoKey: function (G) { return G.live ? K.autoKey(G.live) : null; },
   test: { codeOf: codeOf, readCode: readCode, need: need, next: next, fields: fields, barn: barn, weather: weather, price: price, hasAll: hasAll, ITEM: ITEM, CROP: CROP, REC: REC, ANIMAL: ANIMAL, possible: possible, storyReady: storyReady, room: room, benches: benches, fairOf: fairOf, partner: partner },
   start: function (G) { return settle(G, start(G)); }, act: function (G, a, v, vs) { return settle(G, act2(G, a, v, vs)); }, key: function (G, k) { return settle(G, key2(G, k)); }, tick: function (G, dt, busy) { return settle(G, tick(G, dt, busy)); }, pulse: function (G) { return settle(G, pulse(G)); } };
 })();

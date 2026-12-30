@@ -7,6 +7,16 @@ web browser.
 
 Nothing dies, nothing rots, and nobody hurries you. There is nothing to buy with real money.
 
+## Your own farm
+
+- You sign in when the game starts. Your last farm is the first button, so Enter is enough. A PIN is up to you. If
+  you are the only one who plays, turn on "Stay signed in" in Settings. This sign in is only on your device: it is
+  not an account on the internet.
+- Give your farm a name, and choose who you are: a girl or a woman, a boy or a man, or just a farmer. The neighbors
+  talk about you that way.
+- Choose the name of every animal, of the farm dog and of the barn cat.
+- Y on the home page changes all of that later. V saves your progress right now. It also saves by itself.
+
 ## One key for the whole farm
 
 On the home page, N always does the next useful thing. You can run the farm with N alone, or go everywhere yourself.
@@ -21,7 +31,7 @@ Tab and Enter work everywhere. Most buttons have a letter or a number that is sa
   If real time is too slow for you, choose Quick in Settings.
 - Water, pull the weeds, and spread compost. Two of them make a good crop. All three make an excellent one.
 - Up to 48 fields. You get more with every few levels.
-- Nine kinds of animals, with their real voices. Brush them, give them names, and win their hearts. Two friends
+- Nine kinds of animals, with their real voices. Brush them, and win their hearts. Two friends
   can have a little one, and sometimes it is twins. A golden coat is very rare.
 - A workshop with 20 recipes: bread, jam, cheese, sweaters, pies and more.
 - A market with new prices every day, crops in season, and a tool shop with a scarecrow named Gus.
@@ -49,8 +59,7 @@ morning. You can turn that off. In a web browser, there are no notifications.
 ## Make it fit you
 
 Large text, high contrast, and pictures for those who can see them; everything in the pictures is also spoken. Several
-people can play on one device, each with an own farm and a PIN if they like. The game saves by itself. Everything
-stays on your device.
+people can play on one device, each with an own farm. Everything stays on your device.
 
 ## Voices and sounds
 

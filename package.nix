@@ -5,7 +5,7 @@
 
 stdenv.mkDerivation {
   pname = "farm-life";
-  version = "1.2.0";
+  version = "1.3.0";
   src = lib.cleanSource ./.;
   nativeBuildInputs = [ wrapGAppsHook3 gobject-introspection ];
   buildInputs = [ gjs gtk3 at-spi2-core libsoup_3 glib-networking gsettings-desktop-schemas

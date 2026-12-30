@@ -26,7 +26,8 @@ const plat = { name: host.platform, voiceChoice: true, piper: WINDOWS, canQuit: 
 const G = FL.newGame(stored, plat), S = G.S;
 if (firstRun) { S.speech = !host.screenReader(); }
 if (TEST) { S.sounds = false; S.ambience = false; S.speech = false; }
-function persist() { G.dirty = false; try { localStorage.setItem(KEY, JSON.stringify(G.store)); } catch (e) { /* full */ } }
+let lost = false;
+function persist() { G.dirty = false; try { localStorage.setItem(KEY, JSON.stringify(G.store)); lost = false; } catch (e) { if (!lost || G.askedSave) { lost = true; setTimeout(() => say(FL.NOT_SAVED, true, true), 600); } } G.askedSave = false; }
 host.on(e => { if (e && e.type === "voice") status(e.text); });
 
 // ---- Sound: every effect is made by sounds.js, uncompressed --------------------------------------------------------------
@@ -197,7 +198,7 @@ function render() {
     else if (it.t === "text") node = target = el("p", { text: it.text, tabindex: "0" });
     else if (it.t === "check") { const id = "c" + i, c = el("input", { type: "checkbox", id }); c.checked = !!it.value; c.addEventListener("change", () => act(it.act, c.checked)); target = c; node = el("div", { cls: "check" }, [c, el("label", { for: id, text: it.label })]); }
     else if (it.t === "choose") { const id = "s" + i, s = el("select", { id }); it.options.forEach(o => { const op = el("option", { value: String(o[0]), text: o[1] }); if (String(o[0]) === String(it.value)) op.selected = true; s.appendChild(op); }); s.addEventListener("change", () => act(it.act, s.value)); target = s; node = el("div", { cls: "entry" }, [el("label", { for: id, text: it.label }), s]); }
-    else if (it.t === "entry") { const id = "e" + i, inp = el("input", { id, type: it.secret ? "password" : "text", autocomplete: "off", maxlength: "30", "data-entry": it.id }); inp.addEventListener("keydown", ev => { if (ev.key === "Enter" && it.submit) { ev.preventDefault(); act(it.submit); } }); target = inp; node = el("div", { cls: "entry" }, [el("label", { for: id, text: it.label }), inp]); if (!focus && !it.later) focus = inp; }
+    else if (it.t === "entry") { const id = "e" + i, inp = el("input", { id, type: it.secret ? "password" : "text", autocomplete: "off", maxlength: String(it.max || 30), "data-entry": it.id }); inp.value = it.value || ""; inp.addEventListener("focus", () => inp.select()); inp.addEventListener("keydown", ev => { if (ev.key === "Enter" && it.submit) { ev.preventDefault(); act(it.submit); } }); target = inp; node = el("div", { cls: "entry" }, [el("label", { for: id, text: it.label }), inp]); if (!focus && !it.later) focus = inp; }
     if (target) target.dataset.i = String(i);
     if (node) box.appendChild(node);
   });
@@ -237,20 +238,21 @@ window.appSelfTest = async () => {
   const click = re => { const b = [...document.querySelectorAll("main button")].find(x => re.test(x.textContent)); must(b, "button " + re + " on " + shownId); b.click(); };
   const KEYS = { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown", space: " " }, press = k => document.dispatchEvent(new KeyboardEvent("keydown", { key: KEYS[k] || k })), later = min => { skip += min * 60000; run(FL.pulse(G)); };
   const outside = async n => { const L = G.live; must(L, n + " begins"); for (let i = 0; i < 40000 && G.live === L; i++) { const k = FL.autoKey(G); if (k && L.t > 1) { if (L.right === 1) await shot("w4-" + n); press(k); } for (let j = 0; j < 12 && G.live === L; j++) run(FL.tick(G, 0.02, false)); await wait(4); } must(G.live !== L && L.right > 0, n + " ends"); };
-  await shot("w0-signin"); click(/^N\. Start/); document.querySelector('[data-entry="name"]').value = "Test Farmer"; click(/^Open the gate/); must(G.P && G.P.name === "Test Farmer", "a farm"); await shot("w1-home");
+  await shot("w0-signin"); click(/^N\. Start/); const type = (id, t) => { const e = document.querySelector('[data-entry="' + id + '"]'); must(e, "entry " + id); e.value = t; }; type("name", "Test Farmer"); click(/^Next/); type("farm", "Sunny Hill"); click(/^Next/); await shot("w0-who"); click(/^2\. A boy/); click(/^Open the gate/); must(G.P && G.P.name === "Test Farmer" && G.P.farm === "Sunny Hill" && G.P.me === "boy" && document.title.startsWith("Sunny Hill"), "a farm"); await shot("w1-home");
   click(/^N\. Next: plant/); click(/Radishes/); must(T.fields(G).grows === 4, "planted"); click(/^W\. /); await shot("w2-fields"); later(3); click(/^H\. /); must(G.P.cnt.harvest === 4, "harvested"); must(document.activeElement && document.activeElement.tagName === "BUTTON", "the focus is on a button");
-  G.P.level = 24; G.P.coins = 20000; act("home"); act("barn"); act("tool:barn"); for (const k of ["hen", "duck", "pig", "horse", "bees"]) { act("animals"); act("buy:" + k); } must(G.P.animals.length === 5, "five animals"); act("barn"); click(/^F\. /); await shot("w3-barn"); later(600); click(/^C\. /); must(G.P.cnt.collect === 5, "collected");
+  G.P.level = 24; G.P.coins = 20000; act("home"); act("barn"); act("tool:barn"); for (const k of ["hen", "duck", "pig", "horse", "bees"]) { act("animals"); act("buy:" + k); if (k === "pig") { must(document.querySelector('[data-entry="name"]').value === G.P.animals[2].name, "a name to begin with"); await shot("w3-name"); type("name", "Sir Oink"); } click(/^This is the name/); } must(G.P.animals[2].name === "Sir Oink", "the pig has its name"); act("tool:cat"); type("name", "Socks"); click(/^This is the name/); must(G.P.pets.cat === "Socks", "the cat, too"); must(G.P.animals.length === 5, "five animals"); act("barn"); click(/^F\. /); await shot("w3-barn"); later(600); click(/^C\. /); must(G.P.cnt.collect === 5, "collected");
   for (const n of ["walk", "pond", "callhome"]) { act("outside"); act(n); await outside(n); }
   { act("outside"); act("walk"); const L = G.live; let n = 0; while (!L.cue && n++ < 5000) run(FL.tick(G, 0.02, false)); const b = [...document.querySelectorAll("main button")].find(x => x.textContent.toLowerCase().startsWith(L.cue.key)); b.dispatchEvent(new PointerEvent("pointerdown", { button: 0 })); b.click(); must(L.right === 1, "touch counts once"); press("Escape"); must(!G.live, "Escape goes home"); }
   act("orders"); { const o = G.P.orders[0]; for (const i in o.want) G.P.bag[i + ":2"] = 20; act("home"); act("orders"); click(/Bring it now/); must(G.P.cnt.orders === 1, "an order"); } G.P.folk.opal = { h: 5, n: 0 }; act("orders"); act("talk:opal"); await shot("w5-story"); click(/^1\. /); click(/^N\. /); must(G.P.folk.opal.n === 1, "a story");
   for (const a of ["work", "market", "today", "gift", "fair", "shop", "book", "bag", "folks", "badges", "ribbons", "grown", "coats", "sounds", "gifts", "help", "settings", "home"]) { act(a); await shot("w6-" + a); }
   await new Promise((res, rej) => { let n = 0; const t = setInterval(() => { if (loaded) { clearInterval(t); res(); } else if (n++ > 200) { clearInterval(t); rej(new Error("the animals did not load")); } }, 50); }); { const b = FLS.make("cow"); let m = 0; for (const x of b.l) m = Math.max(m, Math.abs(x)); must(m > 0.1 && m <= 1, "the cow, " + m); }
-  told = ""; await host.call("away", { jobs: [{ at: Date.now() + 3600000, text: "test" }] }).catch(() => {}); await host.call("away", { jobs: null }).catch(() => {}); must(localStorage.getItem(KEY), "saved");
+  told = ""; await host.call("away", { jobs: [{ at: Date.now() + 3600000, text: "test" }] }).catch(() => {}); await host.call("away", { jobs: null }).catch(() => {}); act("save"); must(JSON.parse(localStorage.getItem(KEY)).players[G.P.id].farm === "Sunny Hill", "saved"); act("signout"); await shot("w7-signin"); must(/^Sign in to Sunny Hill/.test(document.activeElement.textContent), "sign in is first"); document.activeElement.click(); must(G.P && G.P.pets.cat === "Socks", "signed in again");
   return "OK " + FL.rank(G.P) + ", level " + G.P.level + ", " + Object.keys(G.P.badges).length + " badges";
 };
 
 applyLooks();
 run(FL.start(G));
+{ const l = FL.leaving(G); if (l) away(l); }   // also for somebody who only comes to the sign-in page and leaves again
 setTimeout(loadAnimals, 300);
 // Every five seconds: did something on the farm become ready? Not on a phone that shows something else.
 setInterval(() => { if (ANDROID && document.hidden) return; try { run(FL.pulse(G)); } catch (e) { console.log("pulse: " + e); } }, 5000);
