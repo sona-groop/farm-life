@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Farming Life: tells what is ready on the farm while the game is closed. Shows one
+// Farm Life: tells what is ready on the farm while the game is closed. Shows one
 // notification for each time. Ends by itself after the last one, or when its file is gone (the game was opened again).
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
 //   gjs away.js FILE      BP_AWAY_PRINT=1: tests, print instead of showing notifications
@@ -9,7 +9,7 @@ function read() { try { const [, b] = GLib.file_get_contents(FILE); return JSON.
 function notify(text) {
   if (PRINT) { print("NOTIFY " + text); return; }
   try { Gio.DBus.session.call_sync("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
-    new GLib.Variant("(susssasa{sv}i)", ["Farming Life", 0, "org.sona.FarmingLife", "Farming Life", text, [], { "desktop-entry": new GLib.Variant("s", "org.sona.FarmingLife") }, 8000]), null, Gio.DBusCallFlags.NONE, 5000, null); } catch (e) { /* no notifications here */ }
+    new GLib.Variant("(susssasa{sv}i)", ["Farm Life", 0, "org.sona.FarmLife", "Farm Life", text, [], { "desktop-entry": new GLib.Variant("s", "org.sona.FarmLife") }, 8000]), null, Gio.DBusCallFlags.NONE, 5000, null); } catch (e) { /* no notifications here */ }
 }
 const first = read(); let last = begun;
 // Closing the terminal that started the game must not stop the reminders.

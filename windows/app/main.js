@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Farming Life for Windows: shows the game (www) in a window that NVDA, JAWS and
+// Farm Life for Windows: shows the game (www) in a window that NVDA, JAWS and
 // Narrator can read, and runs the Piper AI voices for the characters and the narrator.
 // It never loads the game from the internet; only the voices are downloaded, once.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
@@ -53,34 +53,41 @@ function oldConfig(model) {
 }
 // The voices that list two-letter sounds learned "aɪ", "eɪ" and "oʊ" as one sound each. The old engine splits them,
 // and then "time" sounds like "Tim". So it is asked first how it would say the line (that takes only a moment), and
-// then gets these sounds, with a sign of its own for each of the two-letter ones, and one for the end of a sentence.
+// then gets these sounds, with a sign of its own for each of the two-letter ones. It gets one sentence at a time,
+// each for a file of its own: a long line in one piece would need gigabytes of memory.
 function soundConfig(model) {
   const out = model + ".sounds.json", c = JSON.parse(fs.readFileSync(model + ".json", "utf8")), m = c.phoneme_id_map || {};
-  const two = Object.keys(m).filter(k => [...k].length > 1); if (!two.length || !m["^"] || !m["$"]) return null;
+  const two = Object.keys(m).filter(k => [...k].length > 1); if (!two.length) return null;
   if (!fs.existsSync(out)) {
-    two.forEach((k, i) => { m[String.fromCharCode(0xE000 + i)] = m[k]; delete m[k]; }); m["\uE0FF"] = m["$"].concat(m["^"]); c.phoneme_type = "text";
+    two.forEach((k, i) => { m[String.fromCharCode(0xE000 + i)] = m[k]; delete m[k]; }); c.phoneme_type = "text";
     fs.writeFileSync(out + ".part", JSON.stringify(c)); fs.renameSync(out + ".part", out);
   }
   return { file: out, two };
 }
-function joinSounds(said, two) { const l = []; String(said || "").replace(/Converting \d+ phoneme\(s\) to ids: ([^\r\n]+)/g, (_, p) => { two.forEach((k, i) => { p = p.split(k).join(String.fromCharCode(0xE000 + i)); }); l.push(p.trim()); }); return l.join("\uE0FF"); }
+function joinWavs(files, out) {
+  const parts = files.map(f => fs.readFileSync(f)), data = Buffer.concat(parts.map(b => b.subarray(44))), head = Buffer.from(parts[0].subarray(0, 44));
+  head.writeUInt32LE(36 + data.length, 4); head.writeUInt32LE(data.length, 40); fs.writeFileSync(out, Buffer.concat([head, data]));
+}
+function soundsOf(said, two) { const l = []; String(said || "").replace(/Converting \d+ phoneme\(s\) to ids: ([^\r\n]+)/g, (_, p) => { two.forEach((k, i) => { p = p.split(k).join(String.fromCharCode(0xE000 + i)); }); if (p.trim()) l.push(p.trim()); }); return l; }
 async function runOldPiper(args, model, text) {
   const s = soundConfig(model), plain = ["--config", oldConfig(model)]; if (!s) return runPiper(args.concat(plain), text);
   const first = args.slice(), at = first.indexOf("--output_file") + 1, tmp = first[at] + ".first.wav"; first[at] = tmp; first[first.indexOf("--length_scale") + 1] = "0.05";
-  const sounds = joinSounds(await runPiper(first.concat(plain, "--debug"), text), s.two); fs.unlink(tmp, () => {});
-  return sounds ? runPiper(args.concat("--config", s.file), sounds + "\n") : runPiper(args.concat(plain), text);
+  const sounds = soundsOf(await runPiper(first.concat(plain, "--debug"), text).finally(() => fs.unlink(tmp, () => {})), s.two); if (!sounds.length) return runPiper(args.concat(plain), text);
+  // The names have no folder in them, and the engine works in that folder: it would misread letters such as "é" in a folder's name.
+  const out = args[at], dir = path.dirname(out), names = sounds.map((_, i) => path.basename(out) + "." + i + ".wav"), files = names.map(n => path.join(dir, n));
+  try { await runPiper(args.concat("--config", s.file, "--json-input"), sounds.map((t, i) => JSON.stringify({ text: t, output_file: names[i] })).join("\n") + "\n", dir); joinWavs(files, out); } finally { files.forEach(f => fs.unlink(f, () => {})); }
 }
 // Each Piper takes about 100 megabytes, so at most two run at once and at most four lines wait. The
 // newest line goes first; older ones are dropped, so lines skipped quickly never fill the memory.
 const PIPER_MAX = 2, PIPER_WAIT = 4, piperJobs = [];
 let piperRunning = 0;
-function runPiper(args, text) { return new Promise((res, rej) => { piperJobs.push({ args, text, res, rej }); piperNext(); while (piperJobs.length > PIPER_WAIT) piperJobs.shift().rej(new Error("the line is not needed any more")); }); }
+function runPiper(args, text, cwd) { return new Promise((res, rej) => { piperJobs.push({ args, text, cwd, res, rej }); piperNext(); while (piperJobs.length > PIPER_WAIT) piperJobs.shift().rej(new Error("the line is not needed any more")); }); }
 function piperNext() {
   while (piperRunning < PIPER_MAX && piperJobs.length) {
     const job = piperJobs.pop(); piperRunning++;
     let over = false; const said = [];
     const end = err => { if (over) return; over = true; clearTimeout(timer); piperRunning--; if (err) job.rej(err); else job.res(Buffer.concat(said).toString("utf8")); piperNext(); };
-    const p = spawn(PIPER, job.args, { windowsHide: true, cwd: path.dirname(PIPER) });
+    const p = spawn(PIPER, job.args, { windowsHide: true, cwd: job.cwd || path.dirname(PIPER) });
     const timer = setTimeout(() => p.kill(), 60000);   // one that never finishes cannot hold its place forever
     p.on("error", end); p.stdout.resume(); p.stderr.on("data", d => said.push(d)); p.on("close", code => end(code === 0 ? null : new Error("piper " + code)));
     p.stdin.on("error", () => { /* it stopped early; its exit says so */ });
@@ -90,7 +97,7 @@ function piperNext() {
 async function synth(a) {
   const model = await voiceReady(a.voice);
   const text = String(a.text || "").replace(/\bMs\. /g, "Miz ").replace(/\s+/g, " ").slice(0, 2000);
-  const out = path.join(os.tmpdir(), "farming-life-" + process.pid + "-" + Math.random().toString(36).slice(2) + ".wav");
+  const out = path.join(os.tmpdir(), "farm-life-" + process.pid + "-" + Math.random().toString(36).slice(2) + ".wav");
   const rate = Math.max(0.5, Math.min(2, Number(a.rate) || 1));
   const args = ["--model", model, "--output_file", out, "--length_scale", String(1 / rate), "--sentence_silence", "0.15"];
   if (OLD_PIPER) await runOldPiper(args, model, text + "\n"); else await runPiper(args, text + "\n");
@@ -111,20 +118,22 @@ let away = [], awayTimer = null, tray = null;
 // Windows shows notifications only for a program whose name it knows. The installer writes the name; this does it for the zip.
 function knownToWindows() {
   if (process.platform !== "win32" || TEST) return;
-  spawn("reg.exe", ["add", "HKCU\\Software\\Classes\\AppUserModelId\\org.sona.FarmingLife", "/v", "DisplayName", "/t", "REG_SZ", "/d", "Farming Life", "/f"], { windowsHide: true, stdio: "ignore" }).on("error", () => { /* then there are no notifications */ });
+  spawn("reg.exe", ["add", "HKCU\\Software\\Classes\\AppUserModelId\\org.sona.FarmLife", "/v", "DisplayName", "/t", "REG_SZ", "/d", "Farm Life", "/f"], { windowsHide: true, stdio: "ignore" }).on("error", () => { /* then there are no notifications */ });
 }
 function setAway(jobs) { away = Array.isArray(jobs) ? jobs.filter(j => j && Number.isFinite(j.at) && j.at > Date.now()).slice(0, 48) : []; clearTimeout(awayTimer); if (away.length) { knownToWindows(); awayNext(); } }
 function awayNext() { awayTimer = setTimeout(() => {
   const due = away.filter(j => j.at <= Date.now()); away = away.filter(j => j.at > Date.now());
-  if (due.length && !win && !TEST && Notification.isSupported()) { const n = new Notification({ title: "Farming Life", body: due.map(j => String(j.text)).slice(-3).join(" "), silent: true }); n.on("click", openWindow); n.show(); }
+  if (due.length && !win && !TEST && Notification.isSupported()) { const n = new Notification({ title: "Farm Life", body: due.map(j => String(j.text)).slice(-3).join(" "), silent: true }); n.on("click", openWindow); n.show(); }
   if (away.length) awayNext(); else if (!win || win.isDestroyed()) app.quit();
 }, Math.max(1000, Math.min(60000, away[0].at - Date.now()))); }
 function showTray() {
-  if (tray) return; tray = new Tray(path.join(__dirname, "icon.ico")); tray.setToolTip("Farming Life: the farm goes on growing");
+  if (tray) return; tray = new Tray(path.join(__dirname, "icon.ico")); tray.setToolTip("Farm Life: the farm goes on growing");
   tray.setContextMenu(Menu.buildFromTemplate([{ label: "&Open the game", click: openWindow }, { label: "&Quit, without notifications", click: () => app.quit() }])); tray.on("click", openWindow);
 }
 ipcMain.handle("host", (_e, method, args) => { const f = methods[method]; if (!f) throw new Error("unknown"); return f(args || {}); });
-if (process.platform === "win32") app.setAppUserModelId("org.sona.FarmingLife");
+// The game was called Farming Life before 1.1.0. Its farms and settings stay in that folder, so nobody loses a farm.
+app.setPath("userData", path.join(app.getPath("appData"), "Farming Life"));
+if (process.platform === "win32") app.setAppUserModelId("org.sona.FarmLife");
 app.whenReady().then(() => {
   session.defaultSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !/^(file|blob|data|devtools):/.test(d.url) }));
   session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false));
@@ -136,7 +145,7 @@ app.whenReady().then(() => {
 });
 function createWindow() {
   if (tray) { tray.destroy(); tray = null; }
-  win = new BrowserWindow({ width: 1000, height: 860, title: "Farming Life", icon: path.join(__dirname, "icon.ico"),
+  win = new BrowserWindow({ width: 1000, height: 860, title: "Farm Life", icon: path.join(__dirname, "icon.ico"),
     webPreferences: { preload: path.join(__dirname, "preload.js"), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", e => e.preventDefault());

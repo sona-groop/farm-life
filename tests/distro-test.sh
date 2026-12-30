@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Farming Life. Copyright (C) 2026 Carol and Josh (jhdrummer3).
+# Farm Life. Copyright (C) 2026 Carol and Josh (jhdrummer3).
 # Tests the Linux download in a private container (rootless Podman): unpack
-# FarmingLife-Linux.tar.gz as a normal user and start it. The starter installs
+# FarmLife-Linux.tar.gz as a normal user and start it. The starter installs
 # what is missing with the system's package manager (sudo), adds the Piper engine,
 # then the app runs its self-test on a hidden screen inside the container.
 # With a folder of Piper voices and an output folder, the installed game then speaks its first
@@ -23,16 +23,16 @@ set -e
 $PREP
 useradd -m t; echo 't ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/t
 su - t -c '
-  cd /tmp && tar xzf /dist/FarmingLife-Linux.tar.gz
+  cd /tmp && tar xzf /dist/FarmLife-Linux.tar.gz
   Xvfb :5 -screen 0 1024x768x24 -nolisten tcp >/dev/null 2>&1 & sleep 2
   export DISPLAY=:5 NO_AT_BRIDGE=1 BP_SILENT=1 BP_SELFTEST=1 BP_SPEED=60
-  dbus-run-session -- ./FarmingLife/farming-life 2>&1 | grep -E \"SELFTEST|Error|error:|Installing|Installed|Piper|missing\" | grep -v Gtk-WARNING | tee /tmp/said
+  dbus-run-session -- ./FarmLife/farm-life 2>&1 | grep -E \"SELFTEST|Error|error:|Installing|Installed|Piper|missing\" | grep -v Gtk-WARNING | tee /tmp/said
   echo \"menu entry: \$(ls ~/.local/share/applications)\"
   echo \"Piper: \$(~/.local/share/farming-life/piper/piper --help >/dev/null 2>&1 && echo runs || echo missing)\"
   grep -q \"SELFTEST OK\" /tmp/said || { echo \"NOT OK: the app did not pass its self-test\"; exit 1; }
   if [ -d /voices ]; then
     rm -rf ~/.config/farming-life; mkdir -p ~/.local/share/farming-life/voices && cp /voices/*.onnx /voices/*.onnx.json ~/.local/share/farming-life/voices/
-    BP_SILENT= BP_TEST_AUDIO=1 BP_SPEED=20 BP_SELFTEST_CALLS=12 BP_KEEP_WAV=/out dbus-run-session -- ~/.local/bin/farming-life 2>&1 | grep -E \"SELFTEST|fell back\" | tee /tmp/said
+    BP_SILENT= BP_TEST_AUDIO=1 BP_SPEED=20 BP_SELFTEST_CALLS=12 BP_KEEP_WAV=/out dbus-run-session -- ~/.local/bin/farm-life 2>&1 | grep -E \"SELFTEST|fell back\" | tee /tmp/said
     grep -q \"SELFTEST OK\" /tmp/said || { echo \"NOT OK: with sound\"; exit 1; }
     echo \"Recordings kept: \$(ls /out | wc -l)\"
   fi

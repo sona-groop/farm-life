@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Farming Life for Linux: build and install it for your user, with a menu entry.
+# Farm Life for Linux: build and install it for your user, with a menu entry.
 # Copyright (C) 2026 Carol and Josh (jhdrummer3).
 #
 # From a copy of the source:   bash scripts/build-linux.sh
 # Or download and install the newest version in one step:
-#   curl -fsSL https://raw.githubusercontent.com/sona-groop/farming-life/main/scripts/build-linux.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/sona-groop/farm-life/main/scripts/build-linux.sh | bash
 #
 # With Nix (Sona, NixOS) it builds with Nix and adds it to your Nix profile; the
 # AI voice engine for the people in the game (Piper) comes with it.
 # Elsewhere (Arch, Debian, Ubuntu, Fedora) it installs what the game needs with the
 # system's own package manager, asking for your password with sudo only when something
-# is missing. Then it copies the game into ~/.local/share/farming-life-program and puts
+# is missing. Then it copies the game into ~/.local/share/farm-life-program and puts
 # the Piper voice engine (about 26 MB) into ~/.local/share/farming-life/piper.
 # The voices themselves (60 to 120 MB each) are downloaded by the game the first time.
 # Your settings are not touched.
 set -euo pipefail
 
-REPO=sona-groop/farming-life
-APP=farming-life
+REPO=sona-groop/farm-life
+APP=farm-life
 DATA=${XDG_DATA_HOME:-$HOME/.local/share}
 BIN=$HOME/.local/bin
 PIPER_REL=https://github.com/rhasspy/piper/releases/download/2023.11.14-2
@@ -27,7 +27,7 @@ die() { say "Error: $*" >&2; exit 1; }
 
 case "$(uname -s)" in
   Linux) ;;
-  *) die "this script is for Linux. Windows has FarmingLife-Setup.exe on the GitHub release page." ;;
+  *) die "this script is for Linux. Windows has FarmLife-Setup.exe on the GitHub release page." ;;
 esac
 
 # Run from a copy of the source? Then install that copy; else download it.
@@ -36,9 +36,9 @@ WORK=""
 if [ -f "$HERE/../www/game.js" ]; then
   SRC=$(cd "$HERE/.." && pwd)
 else
-  WORK=$(mktemp -d "${TMPDIR:-/tmp}/farming-life-build.XXXXXX")
+  WORK=$(mktemp -d "${TMPDIR:-/tmp}/farm-life-build.XXXXXX")
   trap 'rm -rf "$WORK"' EXIT
-  say "Downloading Farming Life from GitHub (about 5 MB, with the voices of the animals)."
+  say "Downloading Farm Life from GitHub (about 5 MB, with the voices of the animals)."
   curl -fsSL --retry 3 "https://github.com/$REPO/archive/refs/heads/main.tar.gz" | tar xz -C "$WORK"
   SRC=$(echo "$WORK"/*/); SRC=${SRC%/}
 fi
@@ -49,11 +49,13 @@ if command -v nix-build >/dev/null && [ -z "${BP_NO_NIX:-}" ]; then
   NIX="nix --extra-experimental-features nix-command"
   if [ -f "$HOME/.nix-profile/manifest.json" ] && command -v nix >/dev/null; then
     $NIX profile remove "$APP" >/dev/null 2>&1 || true
+    $NIX profile remove farming-life >/dev/null 2>&1 || true   # its name before 1.1.0
     $NIX profile add "$OUT" 2>/dev/null || $NIX profile install "$OUT"
   else
+    nix-env -e farming-life >/dev/null 2>&1 || true   # its name before 1.1.0
     nix-env -i "$OUT" >/dev/null
   fi
-  say "Installed. Open Farming Life from the menu, or run: $APP"
+  say "Installed. Open Farm Life from the menu, or run: $APP"
   exit 0
 fi
 
@@ -76,7 +78,7 @@ if needs_packages; then
     *) pm="" ;;
   esac
   if [ -n "$pm" ]; then
-    say "Installing what Farming Life needs from your system's packages: $pkgs"
+    say "Installing what Farm Life needs from your system's packages: $pkgs"
     su=""
     if [ "$(id -u)" != 0 ]; then
       if { true </dev/tty; } 2>/dev/null; then say "This needs your password."; su=sudo; else su="sudo -n"; fi
@@ -103,7 +105,10 @@ if [ ${#missing[@]} -gt 0 ]; then
 fi
 command -v espeak-ng >/dev/null || command -v spd-say >/dev/null || say "Note: no computer voice found. Install espeak-ng or speech-dispatcher to hear the app's short messages."
 
-D=$DATA/farming-life-program
+# The game was called Farming Life before 1.1.0: take away the old copy, starter and menu entry.
+# Farms, settings and the downloaded voices stay in the farming-life folders, and Farm Life uses them.
+rm -rf "$DATA/farming-life-program" "$BIN/farming-life" "$DATA/applications/org.sona.FarmingLife.desktop" "$DATA/icons/hicolor/scalable/apps/org.sona.FarmingLife.svg"
+D=$DATA/farm-life-program
 say "Installing into $D."
 rm -rf "$D.new"
 mkdir -p "$D.new/www" "$D.new/linux" "$BIN" "$DATA/applications" "$DATA/icons/hicolor/scalable/apps"
@@ -116,8 +121,8 @@ cat > "$BIN/$APP" <<SH
 exec gjs "$D/linux/main.js" "\$@"
 SH
 chmod +x "$BIN/$APP"
-cp "$SRC/data/org.sona.FarmingLife.svg" "$DATA/icons/hicolor/scalable/apps/"
-sed "s|^Exec=.*|Exec=$BIN/$APP|" "$SRC/data/org.sona.FarmingLife.desktop" > "$DATA/applications/org.sona.FarmingLife.desktop"
+cp "$SRC/data/org.sona.FarmLife.svg" "$DATA/icons/hicolor/scalable/apps/"
+sed "s|^Exec=.*|Exec=$BIN/$APP|" "$SRC/data/org.sona.FarmLife.desktop" > "$DATA/applications/org.sona.FarmLife.desktop"
 command -v update-desktop-database >/dev/null && update-desktop-database "$DATA/applications" 2>/dev/null || true
 
 # The Piper voice engine, for the AI voices.
@@ -135,7 +140,7 @@ else
     say "There is no Piper voice engine for this kind of computer, so your computer's own voice will speak for the people in the game."
   else
     say "Downloading the Piper voice engine (about 26 MB)."
-    T=$(mktemp -d "${TMPDIR:-/tmp}/farming-life-piper.XXXXXX")
+    T=$(mktemp -d "${TMPDIR:-/tmp}/farm-life-piper.XXXXXX")
     if curl -fsSL --retry 3 -o "$T/piper.tgz" "$PIPER_REL/piper_linux_$arch.tar.gz" && echo "$sum  $T/piper.tgz" | sha256sum -c - >/dev/null 2>&1; then
       mkdir -p "$DATA/farming-life"; rm -rf "$P"; tar xzf "$T/piper.tgz" -C "$DATA/farming-life"
       if "$P/piper" --help >/dev/null 2>&1; then say "The Piper voice engine is ready."
@@ -146,5 +151,5 @@ else
     rm -rf "$T"
   fi
 fi
-say "Installed. Open Farming Life from the menu, or run: $BIN/$APP"
+say "Installed. Open Farm Life from the menu, or run: $BIN/$APP"
 case ":$PATH:" in *":$BIN:"*) ;; *) say "Note: $BIN is not on your PATH, so use the full path above or the menu." ;; esac

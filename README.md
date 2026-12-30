@@ -1,4 +1,4 @@
-# Farming Life
+# Farm Life
 
 A quiet farm that grows in real time, and that you can play fully by ear. Plant, harvest, raise animals, make
 things, and help your neighbors. Walk through a forest that you hear around you, and find out why the old bell in
@@ -16,6 +16,7 @@ Tab and Enter work everywhere. Most buttons have a letter or a number that is sa
 
 ## The farm
 
+- Every farm starts with 20,000 coins.
 - 28 crops, from radishes (two minutes) to moonflowers (a whole day). They also grow while the game is closed.
   If real time is too slow for you, choose Quick in Settings.
 - Water, pull the weeds, and spread compost. Two of them make a good crop. All three make an excellent one.
@@ -62,11 +63,11 @@ Everything is uncompressed.
 
 Every release has:
 
-- Windows: `FarmingLife-Setup.exe`, or `FarmingLife-Windows.zip`.
-- Linux: `FarmingLife-Linux-Installer.sh`. Run `bash FarmingLife-Linux-Installer.sh`. It works on Arch, Debian,
+- Windows: `FarmLife-Setup.exe`, or `FarmLife-Windows.zip`.
+- Linux: `FarmLife-Linux-Installer.sh`. Run `bash FarmLife-Linux-Installer.sh`. It works on Arch, Debian,
   Ubuntu, Fedora and NixOS (Sona).
-- Android: `FarmingLife.apk`.
-- Web: `FarmingLife-Web.zip`. Unpack it, and open `index.html`.
+- Android: `FarmLife.apk`.
+- Web: `FarmLife-Web.zip`. Unpack it, and open `index.html`.
 
 ## Tests
 

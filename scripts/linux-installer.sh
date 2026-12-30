@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Carol and Josh (jhdrummer3).
-# Farming Life Linux installer. Download it from the GitHub release page, then run:
-#   bash FarmingLife-Linux-Installer.sh
-# It downloads the newest FarmingLife-Linux.tar.gz and installs Farming Life for you,
+# Farm Life Linux installer. Download it from the GitHub release page, then run:
+#   bash FarmLife-Linux-Installer.sh
+# It downloads the newest FarmLife-Linux.tar.gz and installs Farm Life for you,
 # with a menu entry. It works on Arch, Debian, Ubuntu, Fedora and NixOS (Sona).
 # It asks for your password with sudo only if something the app needs is missing.
 set -euo pipefail
-ASSET=FarmingLife-Linux.tar.gz
+ASSET=FarmLife-Linux.tar.gz
 say() { printf '%s\n' "$*"; }
-[ "$(uname -s)" = Linux ] || { say "This installer is for Linux. Windows has FarmingLife-Setup.exe on the release page."; exit 1; }
+[ "$(uname -s)" = Linux ] || { say "This installer is for Linux. Windows has FarmLife-Setup.exe on the release page."; exit 1; }
 command -v curl >/dev/null || { say "curl is missing. Install curl, then run this again."; exit 1; }
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/farming-life-install.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/farm-life-install.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
-say "Downloading the newest Farming Life for Linux."
+say "Downloading the newest Farm Life for Linux."
 # Every copy of the app on GitHub is asked for its newest release, and the newest of them all is used,
 # so a copy that is behind (one not yet updated) never wins. If no copy answers, the first that has the file is used.
-REPOS="sona-groop/farming-life carol-weeks/farming-life jhdrummer3/farming-life jhdrummer3/farming-life-carol"
+REPOS="sona-groop/farm-life carol-weeks/farm-life jhdrummer3/farm-life jhdrummer3/farm-life-carol"
 GITHUB=${INSTALLER_GITHUB:-https://github.com}
 best=""; best_tag=""
 for repo in $REPOS; do
@@ -31,4 +31,4 @@ done
 [ -n "$got" ] || { say "Could not download $ASSET from GitHub. Check the internet connection and try again."; exit 1; }
 tar xzf "$WORK/$ASSET" -C "$WORK"
 say "Installing."
-bash "$WORK/FarmingLife/scripts/build-linux.sh"
+bash "$WORK/FarmLife/scripts/build-linux.sh"

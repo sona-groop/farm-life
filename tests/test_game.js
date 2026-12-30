@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Farming Life. Copyright (C) 2026 Carol and Josh (jhdrummer3).
+// Farm Life. Copyright (C) 2026 Carol and Josh (jhdrummer3).
 // Plays whole farms with a clock of its own: the first hour, weeks of real time, every page, the story to its end, gifts,
 // broken saves, and a player who presses anything. Run: node tests/test_game.js
 "use strict";
@@ -16,7 +16,7 @@ const live = (miss) => { let n = 0, wait = 0; while (G.live && n++ < 100000) { t
 const save = () => JSON.parse(JSON.stringify(G.store));
 
 // ---- The first minutes, as Opal explains them
-fresh("Ann"); ok(G.P.plots.length === 4 && G.P.coins === 40, "a small beginning"); key("n"); ok(G.page.id === "plant", "N goes to the seeds"); key("1"); key("b"); act("plantpage"); if (G.page.id === "plant") act("plant:radish"); ok(T.fields(G).empty === 0, "all planted");
+fresh("Ann"); ok(G.P.plots.length === 4 && G.P.coins === 20000, "a small beginning"); key("n"); ok(G.page.id === "plant", "N goes to the seeds"); key("1"); key("b"); act("plantpage"); if (G.page.id === "plant") act("plant:radish"); ok(T.fields(G).empty === 0, "all planted");
 act("fields"); G.P.plots.forEach(p => { p.w = 0; }); heard(key("w"), /watered 4 fields/); heard(key("h"), /Nothing is ready/); clock += 2 * MIN; ok(T.fields(G).weeds > 0, "weeds come"); heard(key("d"), /pulled the weeds/); key("c"); clock += 4 * MIN; heard(take(FL.pulse(G)), /^Ready: /); ok(!FL.pulse(G).some(e => e.say), "it is told only once"); heard(key("h"), /harvested/); ok(G.P.badges.first, "badge"); ok(Object.keys(G.P.bag).some(k => /:[12]$/.test(k)), "good care, good crops: " + JSON.stringify(G.P.bag));
 
 // ---- What a player with N alone does, for some weeks: four short visits a day
@@ -38,6 +38,11 @@ if (!G.P.bell) { for (const f of FLD.FOLK) for (let n = (G.P.folk[f.id] || { n: 
 for (const g of [FLD.CROPS, FLD.THINGS, FLD.RECIPES]) for (const x of g) for (const q of [0, 1, 2]) { const n = 1 + Math.floor(Math.random() * 15), c = T.codeOf(x[0], q, n), r = T.readCode(c.toLowerCase().replace(/-/g, " ")); ok(r && r.id === x[0] && r.q === q && r.n === n && c.length === 11, "code " + c); }
 { let lucky = 0; for (let i = 0; i < 20000; i++) { let s = ""; while (s.length < 9) s += "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"[Math.floor(Math.random() * 32)]; if (T.readCode(s)) lucky++; } ok(lucky < 6, "a guess does not open a gift: " + lucky); }
 G.P.bag["corn:2"] = 7; G.P.sellBy = 5; act("gifts"); act("send:corn:2"); ok(G.P.bag["corn:2"] === 2 && G.page.id === "code", "wrapped"); const code = G.P.lastCode.c; act("saycode"); act("signout"); act("newplayer"); act("create", null, { name: "Bo", pin: "12" }); act("gifts"); act("redeem", null, { code: code.replace("-", "") }); ok(G.P.bag["corn:2"] === 5, "the gift arrives"); act("redeem", null, { code }); ok(G.P.bag["corn:2"] === 5, "only once"); heard(act("redeem", null, { code: "HELLO" }), /not a gift code/);
+
+// ---- Coins: 20,000 for every farm, once also for a farm from before 1.2.0, and 200 million with the code of the developers (developer-code.txt, not in git)
+{ const st = save(), a = Object.values(st.players)[0], id = a.id; delete a.gave; a.coins = 123; a.pin = 0; st.current = id; const keep = G; G = FL.newGame(st, plat); lastPv = -1; heard(take(FL.start(G)), /present for your farm: 20,000 coins/); ok(G.P.coins === 20123, "the present"); G = FL.newGame(save(), plat); lastPv = -1; ok(!take(FL.start(G)).some(e => /present/.test(e.say || "")) && G.P.coins === 20123, "only once");
+  const f = require("path").join(__dirname, "../developer-code.txt"), fs = require("fs"); act("gifts"); for (const c of ["", "JOSH", "CAROL", "BARN BELL CREEK 22222"]) act("redeem", null, { code: c }); ok(G.P.coins === 20123, "a wrong code gives nothing");
+  if (fs.existsSync(f)) { const c = fs.readFileSync(f, "utf8").trim(); heard(act("redeem", null, { code: " " + c.toLowerCase() }), /200,000,000 coins/); ok(G.P.coins === 200000000, "the developers' coins"); for (const p of ["home", "fields", "plantpage", "animals", "market", "town", "shop"]) act(p); G.P.town = {}; G.P.xp = 0; act("townbuy:statue"); ok(G.P.coins === 199500000, "it can be spent: " + G.P.coins); act("gifts"); act("redeem", null, { code: c }); ok(G.P.coins === 200000000, "filled up again"); console.log("The code of the developers works."); } G = keep; lastPv = -1; act("home"); }
 
 // ---- PIN, two farms, removing one
 act("signout"); const bo = Object.keys(G.store.players).find(i => G.store.players[i].name === "Bo"); act("signin:" + bo); ok(G.page.id === "pin", "asks for the PIN"); act("pinok", null, { pin: "9" }); ok(!G.P, "a wrong PIN stays out"); act("pinok", null, { pin: "12" }); ok(G.P, "the right one gets in"); act("signout"); act("newplayer"); act("create", null, { name: "bo" }); ok(!G.P, "no two with one name"); act("create", null, { name: "" }); ok(!G.P, "a name is needed"); act("removeplayers"); act("askremove:" + bo); act("doremove", null, { pin: "1" }); ok(G.store.players[bo], "removing needs the PIN"); act("doremove", null, { pin: "12" }); ok(!G.store.players[bo], "removed");

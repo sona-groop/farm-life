@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Farming Life for Linux: GTK 3, run with GJS. Copyright (C) 2026 Carol and Josh (jhdrummer3).
+// Farm Life for Linux: GTK 3, run with GJS. Copyright (C) 2026 Carol and Josh (jhdrummer3).
 // A quiet farm that grows in real time, played by ear. The game, the
 // sounds and the pictures are shared with Windows and Android (in ../www); this file draws the
 // pages the game describes, plays the sounds, and speaks with the Piper AI voices.
@@ -13,7 +13,7 @@ const System = imports.system;
 let Gst = null;
 try { imports.gi.versions.Gst = "1.0"; Gst = imports.gi.Gst; Gst.init(null); } catch (e) { Gst = null; }
 
-const APP_ID = "org.sona.FarmingLife";
+const APP_ID = "org.sona.FarmLife";
 const HERE = GLib.path_get_dirname(System.programPath || System.programInvocationName);
 const WWW = GLib.getenv("BP_WWW") || GLib.build_filenamev([HERE, "..", "www"]);
 const SILENT = !!GLib.getenv("BP_SILENT");            // tests: no speech, no sound
@@ -23,6 +23,7 @@ const { FLS, FL, FLDR } = (0, eval)(["farm.js", "sounds.js", "outdoors.js", "gam
 const NAME = FL.NAME;
 
 // ---- Files -------------------------------------------------------------------------------------------
+// The game was called Farming Life before 1.1.0. Farms, voices and sounds stay in the farming-life folders.
 const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "farming-life"]);
 const AWAY = GLib.build_filenamev([CONFIG_DIR, "away.json"]);
 const SAVE = GLib.build_filenamev([CONFIG_DIR, "save.json"]);
@@ -167,7 +168,7 @@ class Sounds {
 }
 
 // ---- The people's voices: Piper AI voices ------------------------------------------------
-const session = new Soup.Session({ timeout: 60, user_agent: "FarmingLife/" + FL.VERSION });
+const session = new Soup.Session({ timeout: 60, user_agent: "FarmLife/" + FL.VERSION });
 function download(url, path) {
   return new Promise((resolve, reject) => {
     const msg = Soup.Message.new("GET", url); if (!msg) { reject(new Error("bad address")); return; }
@@ -206,26 +207,33 @@ function oldConfig(model) {
   GLib.mkdir_with_parents(VOICE_DIR, 0o755); GLib.file_set_contents(out + ".part", JSON.stringify(c)); GLib.rename(out + ".part", out);
   return out;
 }
+function voiceUrl(id) { const m = /^([a-z]{2})_([A-Z]{2})-(.+)-(x_low|low|medium|high)$/.exec(id || ""); return m ? "https://huggingface.co/rhasspy/piper-voices/resolve/main/" + m[1] + "/" + m[1] + "_" + m[2] + "/" + m[3] + "/" + m[4] + "/" + id + ".onnx" : null; }
 // The voices that list two-letter sounds learned "aɪ", "eɪ" and "oʊ" as one sound each. The old engine splits them,
 // and then "time" sounds like "Tim". So it is asked first how it would say the line (that takes only a moment), and
-// then gets these sounds, with a sign of its own for each of the two-letter ones, and one for the end of a sentence.
+// then gets these sounds, with a sign of its own for each of the two-letter ones. It gets one sentence at a time,
+// each for a file of its own: a long line in one piece would need gigabytes of memory.
 function soundConfig(model) {
   const out = GLib.build_filenamev([VOICE_DIR, GLib.path_get_basename(model) + ".sounds.json"]), c = JSON.parse(readText(model + ".json")), m = c.phoneme_id_map || {};
-  const two = Object.keys(m).filter(k => [...k].length > 1); if (!two.length || !m["^"] || !m["$"]) return null;
+  const two = Object.keys(m).filter(k => [...k].length > 1); if (!two.length) return null;
   if (!GLib.file_test(out, GLib.FileTest.EXISTS)) {
-    two.forEach((k, i) => { m[String.fromCharCode(0xE000 + i)] = m[k]; delete m[k]; }); m["\uE0FF"] = m["$"].concat(m["^"]); c.phoneme_type = "text";
+    two.forEach((k, i) => { m[String.fromCharCode(0xE000 + i)] = m[k]; delete m[k]; }); c.phoneme_type = "text";
     GLib.mkdir_with_parents(VOICE_DIR, 0o755); GLib.file_set_contents(out + ".part", JSON.stringify(c)); GLib.rename(out + ".part", out);
   }
   return { file: out, two };
 }
-function joinSounds(said, two) { const l = []; String(said || "").replace(/Converting \d+ phoneme\(s\) to ids: ([^\r\n]+)/g, (_, p) => { two.forEach((k, i) => { p = p.split(k).join(String.fromCharCode(0xE000 + i)); }); l.push(p.trim()); }); return l.join("\uE0FF"); }
+function joinWavs(files, out) {
+  const parts = files.map(f => GLib.file_get_contents(f)[1]), n = parts.reduce((t, b) => t + b.length - 44, 0), all = new Uint8Array(44 + n), v = new DataView(all.buffer); let at = 44;
+  all.set(parts[0].subarray(0, 44)); v.setUint32(4, 36 + n, true); v.setUint32(40, n, true); for (const b of parts) { all.set(b.subarray(44), at); at += b.length - 44; }
+  GLib.file_set_contents(out, all);
+}
+function soundsOf(said, two) { const l = []; String(said || "").replace(/Converting \d+ phoneme\(s\) to ids: ([^\r\n]+)/g, (_, p) => { two.forEach((k, i) => { p = p.split(k).join(String.fromCharCode(0xE000 + i)); }); if (p.trim()) l.push(p.trim()); }); return l; }
 async function runOldPiper(args, model, text) {
   const s = soundConfig(model), plain = ["--config", oldConfig(model)]; if (!s) return runPiper(args.concat(plain), text);
   const first = args.slice(), at = first.indexOf("--output_file") + 1, tmp = first[at] + ".first.wav"; first[at] = tmp; first[first.indexOf("--length_scale") + 1] = "0.05";
-  const sounds = joinSounds(await runPiper(first.concat(plain, "--debug"), text), s.two); GLib.unlink(tmp);
-  return sounds ? runPiper(args.concat("--config", s.file), sounds + "\n") : runPiper(args.concat(plain), text);
+  const sounds = soundsOf(await runPiper(first.concat(plain, "--debug"), text).finally(() => GLib.unlink(tmp)), s.two); if (!sounds.length) return runPiper(args.concat(plain), text);
+  const out = args[at], files = sounds.map((_, i) => out + "." + i + ".wav");
+  try { await runPiper(args.concat("--config", s.file, "--json-input"), sounds.map((t, i) => JSON.stringify({ text: t, output_file: files[i] })).join("\n") + "\n"); joinWavs(files, out); } finally { files.forEach(f => GLib.unlink(f)); }
 }
-function voiceUrl(id) { const m = /^([a-z]{2})_([A-Z]{2})-(.+)-(x_low|low|medium|high)$/.exec(id || ""); return m ? "https://huggingface.co/rhasspy/piper-voices/resolve/main/" + m[1] + "/" + m[1] + "_" + m[2] + "/" + m[3] + "/" + m[4] + "/" + id + ".onnx" : null; }
 // Each Piper takes about 100 megabytes, so at most two run at once and at most four lines wait. The
 // newest line goes first; older ones are dropped. Without this, lines skipped quickly piled up until
 // the computer ran out of memory and the screen reader lost its speech.
@@ -265,7 +273,7 @@ class Booth {
   // Each line is kept as a WAV file, so it is said at once the next time.
   synth(text, who) {
     const voice = this.win.S.voices[who] || this.role(who).voice, rate = this.win.S.voiceRate * this.role(who).rate;
-    const key = GLib.compute_checksum_for_string(GLib.ChecksumType.SHA1, voice + "|" + rate + "|" + text + (this.old ? "|2" : ""), -1);
+    const key = GLib.compute_checksum_for_string(GLib.ChecksumType.SHA1, voice + "|" + rate + "|" + text + (isOldPiper(this.piper) ? "|2" : ""), -1);
     const out = GLib.build_filenamev([LINES_DIR, key + ".wav"]);
     if (GLib.file_test(out, GLib.FileTest.EXISTS)) return Promise.resolve(out);
     if (this.made.has(key)) return this.made.get(key);
@@ -274,7 +282,7 @@ class Booth {
       try {
         const args = [this.piper, "--model", model, "--output_file", out + ".part.wav", "--length_scale", String(Math.round(1000 / rate) / 1000), "--sentence_silence", "0.15"];
         const line = String(text).replace(/\bMs\. /g, "Miz ").replace(/\s+/g, " ") + "\n";
-        (this.old ? runOldPiper(args, model, line) : runPiper(args, line)).then(() => {
+        (isOldPiper(this.piper) ? runOldPiper(args, model, line) : runPiper(args, line)).then(() => {
           GLib.rename(out + ".part.wav", out);
           const keep = GLib.getenv("BP_KEEP_WAV"); if (keep) { try { Gio.File.new_for_path(out).copy(Gio.File.new_for_path(GLib.build_filenamev([keep, (Date.now() % 1e8) + "-" + who + ".wav"])), Gio.FileCopyFlags.OVERWRITE, null, null); } catch (e) { /* tests only */ } }
           res(out);

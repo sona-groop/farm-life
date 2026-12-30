@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Farming Life. Copyright (C) 2026 Carol and Josh (jhdrummer3).
+// Farm Life. Copyright (C) 2026 Carol and Josh (jhdrummer3).
 // Makes every sound, checks that none clips or is silent, and writes them as WAV files.
 // Run: node tests/sound_check.js [folder]
 "use strict";

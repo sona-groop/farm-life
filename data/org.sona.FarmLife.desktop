@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Farming Life
+Name=Farm Life
 Comment=A quiet farm that grows in real time: crops, animals, neighbors, a forest and a pond, played by ear. An accessible audio game.
-Exec=farming-life
-Icon=org.sona.FarmingLife
+Exec=farm-life
+Icon=org.sona.FarmLife
 Terminal=false
 Categories=Game;Simulation;Music;
 Keywords=farm;farming;crops;animals;garden;simulation;fishing;audio game;accessible;blind;
