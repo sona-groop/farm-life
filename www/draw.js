@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Farming Life: the pictures, drawn with a small "pen" that the Linux app (Cairo) and the web app (canvas) both
+// Farm Life: the pictures, drawn with a small "pen" that the Linux app (Cairo) and the web app (canvas) both
 // provide: rect, circle, ring, line, poly, text. Pictures are only for sighted players: everything in them is also spoken.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3). All drawings are original.
 "use strict";

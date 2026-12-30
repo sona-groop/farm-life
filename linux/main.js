@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Farming Life for Linux: GTK 3, run with GJS. Copyright (C) 2026 Carol and Josh (jhdrummer3).
+// Farm Life for Linux: GTK 3, run with GJS. Copyright (C) 2026 Carol and Josh (jhdrummer3).
 // A quiet farm that grows in real time, played by ear. The game, the
 // sounds and the pictures are shared with Windows and Android (in ../www); this file draws the
 // pages the game describes, plays the sounds, and speaks with the Piper AI voices.
@@ -13,7 +13,7 @@ const System = imports.system;
 let Gst = null;
 try { imports.gi.versions.Gst = "1.0"; Gst = imports.gi.Gst; Gst.init(null); } catch (e) { Gst = null; }
 
-const APP_ID = "org.sona.FarmingLife";
+const APP_ID = "org.sona.FarmLife";
 const HERE = GLib.path_get_dirname(System.programPath || System.programInvocationName);
 const WWW = GLib.getenv("BP_WWW") || GLib.build_filenamev([HERE, "..", "www"]);
 const SILENT = !!GLib.getenv("BP_SILENT");            // tests: no speech, no sound
@@ -23,6 +23,7 @@ const { FLS, FL, FLDR } = (0, eval)(["farm.js", "sounds.js", "outdoors.js", "gam
 const NAME = FL.NAME;
 
 // ---- Files -------------------------------------------------------------------------------------------
+// The game was called Farming Life before 1.1.0. Farms, voices and sounds stay in the farming-life folders.
 const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "farming-life"]);
 const AWAY = GLib.build_filenamev([CONFIG_DIR, "away.json"]);
 const SAVE = GLib.build_filenamev([CONFIG_DIR, "save.json"]);
@@ -167,7 +168,7 @@ class Sounds {
 }
 
 // ---- The people's voices: Piper AI voices ------------------------------------------------
-const session = new Soup.Session({ timeout: 60, user_agent: "FarmingLife/" + FL.VERSION });
+const session = new Soup.Session({ timeout: 60, user_agent: "FarmLife/" + FL.VERSION });
 function download(url, path) {
   return new Promise((resolve, reject) => {
     const msg = Soup.Message.new("GET", url); if (!msg) { reject(new Error("bad address")); return; }

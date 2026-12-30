@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Farming Life. Copyright (C) 2026 Carol and Josh (jhdrummer3).
+# Farm Life. Copyright (C) 2026 Carol and Josh (jhdrummer3).
 # Makes www/animals.js: the real voices of the animals. Every original is CC0 (public domain): see www/SOURCES.md.
 # It downloads each original once into a folder outside the project, checks its fingerprint, cuts out one call,
 # and keeps it uncompressed: 48,000 Hz, 24-bit PCM.
@@ -42,7 +42,7 @@ for name, (f, a, n) in CUTS.items():
     y *= 0.9 / np.abs(y).max(); v = np.clip(np.round(y * 8388607), -8388608, 8388607).astype("<i4")
     out[name] = base64.b64encode(v.view(np.uint8).reshape(-1, 4)[:, :3].tobytes()).decode(); print(name, f, len(y) / RATE, "seconds")
 with open(os.path.join(ROOT, "www", "animals.js"), "w") as o:
-    o.write("// Farming Life. Copyright (C) 2026 Carol and Josh (jhdrummer3). The recordings are CC0: see SOURCES.md. Uncompressed 48,000 Hz, 24-bit PCM.\nvar FLREC = " + json.dumps(out, separators=(",", ":")) + ";\nif (typeof module !== \"undefined\") module.exports = FLREC;\n")
+    o.write("// Farm Life. Copyright (C) 2026 Carol and Josh (jhdrummer3). The recordings are CC0: see SOURCES.md. Uncompressed 48,000 Hz, 24-bit PCM.\nvar FLREC = " + json.dumps(out, separators=(",", ":")) + ";\nif (typeof module !== \"undefined\") module.exports = FLREC;\n")
 json.dump(SUMS, open(os.path.join(ROOT, "scripts", "originals.json"), "w"), indent=1)
 with open(os.path.join(ROOT, "www", "SOURCES.md"), "w") as o:
     o.write("# Where the animals' voices come from\n\nReal recordings, all CC0 1.0 (public domain). `scripts/make-recordings.py` cut them. All other sounds and\nall tunes are made by the game itself.\n\n")

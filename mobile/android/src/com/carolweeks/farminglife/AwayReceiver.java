@@ -1,5 +1,5 @@
 /*
- * Farming Life for Android: reminders while the game is closed. Android wakes this up
+ * Farm Life for Android: reminders while the game is closed. Android wakes this up
  * for each one; it shows a notification, and asks to be woken up for the next one.
  * Copyright (C) 2026 Carol and Josh (jhdrummer3). GNU AGPL v3 or later.
  */
@@ -58,7 +58,7 @@ public class AwayReceiver extends BroadcastReceiver {
         m.createNotificationChannel(new NotificationChannel("farm", "Ready on the farm", NotificationManager.IMPORTANCE_DEFAULT));
         PendingIntent open = PendingIntent.getActivity(c, 2, new Intent(c, MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         try {
-            m.notify(1, new Notification.Builder(c, "farm").setSmallIcon(R.mipmap.ic_launcher).setContentTitle("Farming Life").setContentText(text)
+            m.notify(1, new Notification.Builder(c, "farm").setSmallIcon(R.mipmap.ic_launcher).setContentTitle("Farm Life").setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).build());
         } catch (SecurityException e) { /* notifications are not allowed: then there are no reminders */ }
     }

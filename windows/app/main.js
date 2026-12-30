@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Farming Life for Windows: shows the game (www) in a window that NVDA, JAWS and
+// Farm Life for Windows: shows the game (www) in a window that NVDA, JAWS and
 // Narrator can read, and runs the Piper AI voices for the characters and the narrator.
 // It never loads the game from the internet; only the voices are downloaded, once.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
@@ -97,7 +97,7 @@ function piperNext() {
 async function synth(a) {
   const model = await voiceReady(a.voice);
   const text = String(a.text || "").replace(/\bMs\. /g, "Miz ").replace(/\s+/g, " ").slice(0, 2000);
-  const out = path.join(os.tmpdir(), "farming-life-" + process.pid + "-" + Math.random().toString(36).slice(2) + ".wav");
+  const out = path.join(os.tmpdir(), "farm-life-" + process.pid + "-" + Math.random().toString(36).slice(2) + ".wav");
   const rate = Math.max(0.5, Math.min(2, Number(a.rate) || 1));
   const args = ["--model", model, "--output_file", out, "--length_scale", String(1 / rate), "--sentence_silence", "0.15"];
   if (OLD_PIPER) await runOldPiper(args, model, text + "\n"); else await runPiper(args, text + "\n");
@@ -118,20 +118,22 @@ let away = [], awayTimer = null, tray = null;
 // Windows shows notifications only for a program whose name it knows. The installer writes the name; this does it for the zip.
 function knownToWindows() {
   if (process.platform !== "win32" || TEST) return;
-  spawn("reg.exe", ["add", "HKCU\\Software\\Classes\\AppUserModelId\\org.sona.FarmingLife", "/v", "DisplayName", "/t", "REG_SZ", "/d", "Farming Life", "/f"], { windowsHide: true, stdio: "ignore" }).on("error", () => { /* then there are no notifications */ });
+  spawn("reg.exe", ["add", "HKCU\\Software\\Classes\\AppUserModelId\\org.sona.FarmLife", "/v", "DisplayName", "/t", "REG_SZ", "/d", "Farm Life", "/f"], { windowsHide: true, stdio: "ignore" }).on("error", () => { /* then there are no notifications */ });
 }
 function setAway(jobs) { away = Array.isArray(jobs) ? jobs.filter(j => j && Number.isFinite(j.at) && j.at > Date.now()).slice(0, 48) : []; clearTimeout(awayTimer); if (away.length) { knownToWindows(); awayNext(); } }
 function awayNext() { awayTimer = setTimeout(() => {
   const due = away.filter(j => j.at <= Date.now()); away = away.filter(j => j.at > Date.now());
-  if (due.length && !win && !TEST && Notification.isSupported()) { const n = new Notification({ title: "Farming Life", body: due.map(j => String(j.text)).slice(-3).join(" "), silent: true }); n.on("click", openWindow); n.show(); }
+  if (due.length && !win && !TEST && Notification.isSupported()) { const n = new Notification({ title: "Farm Life", body: due.map(j => String(j.text)).slice(-3).join(" "), silent: true }); n.on("click", openWindow); n.show(); }
   if (away.length) awayNext(); else if (!win || win.isDestroyed()) app.quit();
 }, Math.max(1000, Math.min(60000, away[0].at - Date.now()))); }
 function showTray() {
-  if (tray) return; tray = new Tray(path.join(__dirname, "icon.ico")); tray.setToolTip("Farming Life: the farm goes on growing");
+  if (tray) return; tray = new Tray(path.join(__dirname, "icon.ico")); tray.setToolTip("Farm Life: the farm goes on growing");
   tray.setContextMenu(Menu.buildFromTemplate([{ label: "&Open the game", click: openWindow }, { label: "&Quit, without notifications", click: () => app.quit() }])); tray.on("click", openWindow);
 }
 ipcMain.handle("host", (_e, method, args) => { const f = methods[method]; if (!f) throw new Error("unknown"); return f(args || {}); });
-if (process.platform === "win32") app.setAppUserModelId("org.sona.FarmingLife");
+// The game was called Farming Life before 1.1.0. Its farms and settings stay in that folder, so nobody loses a farm.
+app.setPath("userData", path.join(app.getPath("appData"), "Farming Life"));
+if (process.platform === "win32") app.setAppUserModelId("org.sona.FarmLife");
 app.whenReady().then(() => {
   session.defaultSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !/^(file|blob|data|devtools):/.test(d.url) }));
   session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false));
@@ -143,7 +145,7 @@ app.whenReady().then(() => {
 });
 function createWindow() {
   if (tray) { tray.destroy(); tray = null; }
-  win = new BrowserWindow({ width: 1000, height: 860, title: "Farming Life", icon: path.join(__dirname, "icon.ico"),
+  win = new BrowserWindow({ width: 1000, height: 860, title: "Farm Life", icon: path.join(__dirname, "icon.ico"),
     webPreferences: { preload: path.join(__dirname, "preload.js"), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", e => e.preventDefault());

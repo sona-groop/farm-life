@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Farming Life: the three things you play live, by ear. A walk in the forest, fishing at the pond, and calling the
+// Farm Life: the three things you play live, by ear. A walk in the forest, fishing at the pond, and calling the
 // animals home. A sound comes from the left, the right or straight ahead, and you answer with that arrow key.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
 //   FLK.walk / pond / home(options) -> L      FLK.tick(L, seconds, busy) -> events      FLK.key(L, key) -> events

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Farming Life: the heart of the game. Signing in, the fields, the barn, the workshop, the market, the neighbors
+// Farm Life: the heart of the game. Signing in, the fields, the barn, the workshop, the market, the neighbors
 // and their story, the fairs, gifts between farms, badges and settings. Everything grows in real time, also while
 // the game is closed. The Linux, Windows and Android apps all use this same file, and draw its pages the same way.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
@@ -13,7 +13,7 @@
 // Events: { sound, pan, vol }  { say, who, urgent }  { status }  { track }  { hush }  { quit }  { loop, name, level }  { after }
 "use strict";
 var FL = (function () {
-var VERSION = "1.0.1", NAME = "Farming Life", D = FLD, K = FLK, rng = K.rng, say = K.say, snd = K.snd, MIN = 60000, HOUR = 3600000;
+var VERSION = "1.1.0", NAME = "Farm Life", D = FLD, K = FLK, rng = K.rng, say = K.say, snd = K.snd, MIN = 60000, HOUR = 3600000;
 var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"], QUAL = ["", "good ", "excellent "], QMULT = [1, 1.5, 2];
 function help(t) { return { say: t, who: "help", urgent: true }; }
 function low(s) { return /^(I|[A-Z]{2,})\b/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1); }
@@ -351,7 +351,7 @@ function B(label, act, key, main, desc) { if (key && key.length === 1 && label.t
 function X(s) { return { t: "text", text: s }; }
 function locked(t) { return [snd("bad"), help(t)]; }
 function start(G) { var cur = G.store.current && G.store.players[G.store.current]; if (cur && !cur.pin) { G.P = cur; return arrive(G, "Welcome back, " + cur.name + "."); } return signin(G); }
-function signin(G, t) { G.P = null; go(G, "signin", { note: t || "" }); var n = Object.keys(G.store.players).length; return [{ hush: true }, G.S.music ? { track: "theme" } : { track: null }, say((t ? t + " " : "") + "Welcome to Farming Life. " + (n ? "Whose farm is it? Choose your name, or start a new farm." : "Start a new farm to begin."))]; }
+function signin(G, t) { G.P = null; go(G, "signin", { note: t || "" }); var n = Object.keys(G.store.players).length; return [{ hush: true }, G.S.music ? { track: "theme" } : { track: null }, say((t ? t + " " : "") + "Welcome to Farm Life. " + (n ? "Whose farm is it? Choose your name, or start a new farm." : "Start a new farm to begin."))]; }
 function arrive(G, hi) {
   var ev = settleTime(G), P = G.P, f = fields(G), b = barn(G), l = [], w = D.WEATHER[weather(G)]; seenNow(G);
   if (f.ready) l.push(count(f.ready, "field is", "fields are") + " ready to harvest"); if (b.ready) l.push(count(b.ready, "animal has", "animals have") + " something for you"); if (jobsReady(G).length) l.push("the workshop is done");
@@ -383,7 +383,7 @@ function view2(G) {
   var p = G.page, P = G.P, items = [], ids = Object.keys(G.store.players);
   switch (p.id) {
     case "signin": ids.forEach(function (id) { var x = G.store.players[id]; items.push(B("The farm of " + x.name + ", level " + x.level + (x.pin ? ", with a PIN" : ""), "signin:" + id, null, !items.length)); }); items.push(B("Start a new farm", "newplayer", "n", !items.length)); if (ids.length) items.push(B("Remove a farm", "removeplayers")); items.push(B("Settings", "settings", "s"), B("Help", "help", "h")); if (G.plat.canQuit) items.push(B("Quit", "quit", "q"));
-      return { id: "signin", title: "Farming Life: sign in", lines: [p.note || "", "A quiet farm that grows in real time. Your farm is saved on this device under your name."].filter(Boolean), items: items };
+      return { id: "signin", title: "Farm Life: sign in", lines: [p.note || "", "A quiet farm that grows in real time. Your farm is saved on this device under your name."].filter(Boolean), items: items };
     case "pin": { var x = G.store.players[p.who]; return { id: "pin", title: "The farm of " + x.name, lines: [p.note || "Type your PIN, then press Enter."], items: [{ t: "entry", id: "pin", label: "PIN", secret: true, submit: "pinok" }, B("Sign in", "pinok", null, true), B("Back", "signinpage")], back: "signinpage" }; }
     case "newplayer": return { id: "newplayer", title: "New farm", lines: [p.note || "What is your name? A PIN is not needed, but with one, nobody else can play on your farm."], items: [{ t: "entry", id: "name", label: "Your name", submit: "create" }, { t: "entry", id: "pin", label: "PIN (you may leave it empty)", secret: true, submit: "create", later: true }, B("Open the gate", "create", null, true), B("Back", "signinpage")], back: "signinpage" };
     case "remove": ids.forEach(function (id) { items.push(B("Remove the farm of " + G.store.players[id].name, "askremove:" + id)); }); items.push(B("Back", "signinpage", null, true)); return { id: "remove", title: "Remove a farm", lines: ["Everything on that farm will be deleted."], items: items, back: "signinpage" };
@@ -408,7 +408,7 @@ function view2(G) {
     case "today": { var fr = fairOf(G), won = fr.n >= fr.goal; return page("today", "Today", G, [MONTHS[month(G) - 1] + " " + new Date(now(G)).getDate() + ". " + D.WEATHER[weather(G)], "In season now: " + list(D.CROPS.filter(function (c) { return c[3] <= P.level + 5 && inSeason(G, c[0]); }).map(function (c) { return c[2]; })) + "."], [B(P.day.gift ? "The gift box is empty. There is a new one tomorrow" : "Open the gift box", "gift", "g", !P.day.gift)].concat(P.day.chores.map(function (c) { return X("Chore: " + low(choreText(c)) + ". " + (c.done ? "Done." : choreDone(P, c) + " of " + c.n + ".")); }), [X(fr.name + ", all " + MONTHS[fr.m - 1] + ". They want " + fr.words + ". " + (won ? "You won the blue ribbon." : fr.n + " of " + fr.goal + ".")), won ? null : B("Bring what you have to the fair", "bring:all", "f"), won ? null : B("Choose what to bring", "fair", "c")]), "home"); }
     case "fair": { var fa = fairOf(G), fi = fairItems(P, fa); return page("fair", fa.name, G, ["They want " + fa.words + ". " + fa.n + " of " + fa.goal + "."], [fi.length ? amount(P) : X("You have nothing like that now.")].concat(fa.n >= fa.goal ? [X("You won the blue ribbon.")] : fi.map(function (k, i) { var c = k.split(":"); return B(cap(things(P.bag[k], c[0], +c[1])), "bring:" + k, i < 9 ? String(i + 1) : null, !i); })), "today"); }
     case "shop": return page("shop", "Tool shop", G, ["You have " + coins(P.coins) + "."], D.TOOLS.map(function (s, i) { var l = P.up[s[0]] || 0, m = s[2].length; return B(s[1] + (m > 1 && l ? ", " + l + " of " + m : "") + ": " + (l >= m ? "you have it" : coins(s[2][l])) + ". " + s[3], "tool:" + s[0], i < 9 ? String(i + 1) : null, !i); }), "home");
-    case "gifts": return page("gifts", "Gifts from farm to farm", G, ["Wrap something from your bag, and you get a code of nine letters and numbers. Tell it to a friend who plays Farming Life. When your friend types it in, the gift is there. Nothing goes over the internet."], [{ t: "entry", id: "code", label: "A gift code from a friend", submit: "redeem", later: true }, B("Open the gift", "redeem", "o"), P.lastCode ? B("My last code: " + P.lastCode.t, "code", "l") : null, bagKeys(P).length ? amount(P) : X("Your bag is empty, so there is nothing to wrap.")].concat(bagKeys(P).map(function (k, i) { var c = k.split(":"); return B("Wrap " + things(P.bag[k], c[0], +c[1]), "send:" + k, null, !i); })), "home");
+    case "gifts": return page("gifts", "Gifts from farm to farm", G, ["Wrap something from your bag, and you get a code of nine letters and numbers. Tell it to a friend who plays Farm Life. When your friend types it in, the gift is there. Nothing goes over the internet."], [{ t: "entry", id: "code", label: "A gift code from a friend", submit: "redeem", later: true }, B("Open the gift", "redeem", "o"), P.lastCode ? B("My last code: " + P.lastCode.t, "code", "l") : null, bagKeys(P).length ? amount(P) : X("Your bag is empty, so there is nothing to wrap.")].concat(bagKeys(P).map(function (k, i) { var c = k.split(":"); return B("Wrap " + things(P.bag[k], c[0], +c[1]), "send:" + k, null, !i); })), "home");
     case "code": return page("code", "Your gift code", G, ["For " + P.lastCode.t + ":", P.lastCode.c, "Letter by letter: " + spell(P.lastCode.c) + ".", "Each farm can open it once."], [B("Say it again, slowly", "saycode", "r", true)], "gifts");
     case "book": return page("book", "Your notebook", G, [P.name + ", " + low(rank(P)) + ", level " + P.level + ". " + count(P.cnt.harvest || 0, "field") + " harvested, " + count(P.cnt.orders || 0, "order") + " filled, " + coins(P.earned) + " earned in all."], [B("What is in your bag", "bag", "1", true), B("The neighbors and their stories", "folks", "2"), B("Badges: " + Object.keys(P.badges).length + " of " + D.BADGES.length, "badges", "3"), B("Ribbons from the fairs: " + Object.keys(P.ribbons).length + " of 12", "ribbons", "4"), B("Crops you have grown: " + Object.keys(P.grown).length + " of " + D.CROPS.length, "grown", "5"), B("Animals you have met", "coats", "6"), P.bell ? B("Remember the day the bell rang", "finale", "7") : null], "home");
     case "bag": return page("bag", "Your bag", G, [count(P.compost, "compost", "compost") + ", and " + P.feed + " feed."], bagKeys(P).length ? bagKeys(P).map(function (k) { var c = k.split(":"); return X(cap(things(P.bag[k], c[0], +c[1]))); }) : [X("Your bag is empty.")], "book");
@@ -436,7 +436,7 @@ function liveView(G) {
 
 // ---- Help and settings -------------------------------------------------------------------------------------------------------------------------------------------------
 function helpLines() {
-  return ["Farming Life is a quiet farm that you can play fully by ear. Plant, harvest, raise animals, make things, and help your neighbors. Nothing dies, nothing rots, and nobody hurries you.",
+  return ["Farm Life is a quiet farm that you can play fully by ear. Plant, harvest, raise animals, make things, and help your neighbors. Nothing dies, nothing rots, and nobody hurries you.",
     "Tab and Shift+Tab move between the buttons. Enter or Space presses one. Most buttons also have a letter or a number, which is said first. Escape goes back.", "On a phone, swipe and double tap with TalkBack, or just touch.",
     "On the home page, N always does the next useful thing. You can run the whole farm with N alone.",
     "Everything grows in real time, also while the game is closed. Radishes need two minutes, and moonflowers a whole day. If that is too slow for you, choose Quick in Settings.",
@@ -451,7 +451,7 @@ function helpLines() {
     "Your farm saves by itself. Everything stays on this device. There is nothing to buy with real money.",
     "F1 is help. F2 turns the app voice on and off. F3 turns sounds on and off. F4 turns background sounds on and off.",
     "The animals are real recordings. Everything else you hear, and all the music, is made by the game.",
-    "Farming Life " + VERSION + ". Copyright (C) 2026 Carol and Josh (jhdrummer3). Free software, GNU AGPL version 3 or later. All people in it are made up."];
+    "Farm Life " + VERSION + ". Copyright (C) 2026 Carol and Josh (jhdrummer3). Free software, GNU AGPL version 3 or later. All people in it are made up."];
 }
 function settingsView(G) {
   var S = G.S, pl = G.plat, ck = function (label, k) { return { t: "check", label: label, value: S[k], act: "set:" + k }; }, opts = function (o) { return Object.keys(o).map(function (k) { return [k, o[k]]; }); }, items = [
@@ -487,7 +487,7 @@ function act2(G, a, value, values) {
     case "settings": go(G, "settings"); return [H, help("Settings. Changes are saved by themselves.")];
     case "level": if (LEVELS[value]) S.level = value; dirty(G); return [];
     case "pace": if (PACES[value]) S.pace = value; dirty(G); return [help("This counts for everything you start from now on.")];
-    case "set": if (typeof S[arg] === "boolean") S[arg] = !!value; dirty(G); if (arg === "ambience" || arg === "sounds") G.sent = {}; return (arg === "speech" || arg === "voicesOn") && !value ? [H] : arg === "voicesOn" ? [say("Welcome to Farming Life.")] : arg === "music" && !value ? [{ track: null }] : [];
+    case "set": if (typeof S[arg] === "boolean") S[arg] = !!value; dirty(G); if (arg === "ambience" || arg === "sounds") G.sent = {}; return (arg === "speech" || arg === "voicesOn") && !value ? [H] : arg === "voicesOn" ? [say("Welcome to Farm Life.")] : arg === "music" && !value ? [{ track: null }] : [];
     case "setn": if (typeof S[arg] === "number" && +value > 0) S[arg] = +value; dirty(G); G.sent = {}; return arg === "volume" ? [snd("hen")] : arg === "voiceRate" ? [H, say("This is how fast I talk now.")] : [];
     case "voicekind": S.voiceKind = value; dirty(G); return [H, say("This is how we sound now.", "opal")];
     case "voice": S.voices[arg] = value; dirty(G); return [H, say("Three radishes, please. This is my voice.", arg)];

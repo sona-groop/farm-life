@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* Farming Life. Copyright (C) 2026 Carol and Josh (jhdrummer3). */
+/* Farm Life. Copyright (C) 2026 Carol and Josh (jhdrummer3). */
 :root { --bg: #f4f3fa; --fg: #16162a; --card: #fff; --line: #343a7a; --focus: #dfe2f7; --ring: #1d4ed8; --soft: #4a4c66; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }

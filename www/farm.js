@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Farming Life: what is on the farm. Crops, animals, recipes, tools, the neighbors and their stories, the fairs,
+// Farm Life: what is on the farm. Crops, animals, recipes, tools, the neighbors and their stories, the fairs,
 // chores and badges. Only words and numbers; the rules are in game.js.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3). All people and places in it are made up.
 "use strict";

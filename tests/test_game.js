@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Farming Life. Copyright (C) 2026 Carol and Josh (jhdrummer3).
+// Farm Life. Copyright (C) 2026 Carol and Josh (jhdrummer3).
 // Plays whole farms with a clock of its own: the first hour, weeks of real time, every page, the story to its end, gifts,
 // broken saves, and a player who presses anything. Run: node tests/test_game.js
 "use strict";
