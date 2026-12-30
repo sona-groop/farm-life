@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Farming Life</title>
+  <!-- Copyright (C) 2026 Carol and Josh (jhdrummer3). AGPL-3.0-or-later -->
+  <defs><clipPath id="r"><rect x="8" y="8" width="240" height="240" rx="52"/></clipPath></defs>
+  <g clip-path="url(#r)">
+    <rect x="8" y="8" width="240" height="240" fill="#8fd0f5"/>
+    <circle cx="196" cy="62" r="26" fill="#ffd23f"/>
+    <path d="M8 150 Q80 112 150 146 T248 138 V248 H8 Z" fill="#4f9d47"/>
+    <!-- the barn -->
+    <path d="M44 166 V104 L64 72 H112 L132 104 V166 Z" fill="#c0342b"/>
+    <path d="M36 108 L60 66 H116 L140 108 L130 112 L110 76 H66 L46 112 Z" fill="#5a2f28"/>
+    <rect x="68" y="122" width="40" height="44" fill="#f7efd6"/>
+    <path d="M68 122 L108 166 M108 122 L68 166" stroke="#c0342b" stroke-width="5"/>
+    <circle cx="88" cy="96" r="9" fill="#f7efd6"/>
+    <!-- the fields -->
+    <path d="M8 196 Q128 162 248 190 V248 H8 Z" fill="#7a4d2c"/>
+    <path d="M30 248 Q80 206 96 182 M92 248 Q116 208 124 177 M160 248 Q156 208 150 178 M226 248 Q196 206 180 181" stroke="#5a3620" stroke-width="7" fill="none"/>
+    <!-- a sunflower -->
+    <path d="M190 236 V146" stroke="#2f7a35" stroke-width="9"/>
+    <path d="M190 206 Q214 190 226 200 Q212 216 190 212 Z M190 190 Q168 174 156 184 Q168 200 190 196 Z" fill="#2f7a35"/>
+    <g fill="#ffc21a"><circle cx="190" cy="104" r="13"/><circle cx="214" cy="116" r="13"/><circle cx="220" cy="140" r="13"/><circle cx="204" cy="160" r="13"/><circle cx="176" cy="160" r="13"/><circle cx="160" cy="140" r="13"/><circle cx="166" cy="116" r="13"/></g>
+    <circle cx="190" cy="134" r="22" fill="#6b3f1d"/>
+  </g>
+</svg>
