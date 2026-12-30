@@ -16,6 +16,7 @@ Tab and Enter work everywhere. Most buttons have a letter or a number that is sa
 
 ## The farm
 
+- Every farm starts with 20,000 coins.
 - 28 crops, from radishes (two minutes) to moonflowers (a whole day). They also grow while the game is closed.
   If real time is too slow for you, choose Quick in Settings.
 - Water, pull the weeds, and spread compost. Two of them make a good crop. All three make an excellent one.

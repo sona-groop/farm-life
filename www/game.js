@@ -13,7 +13,7 @@
 // Events: { sound, pan, vol }  { say, who, urgent }  { status }  { track }  { hush }  { quit }  { loop, name, level }  { after }
 "use strict";
 var FL = (function () {
-var VERSION = "1.1.0", NAME = "Farm Life", D = FLD, K = FLK, rng = K.rng, say = K.say, snd = K.snd, MIN = 60000, HOUR = 3600000;
+var VERSION = "1.2.0", NAME = "Farm Life", D = FLD, K = FLK, rng = K.rng, say = K.say, snd = K.snd, MIN = 60000, HOUR = 3600000;
 var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"], QUAL = ["", "good ", "excellent "], QMULT = [1, 1.5, 2];
 function help(t) { return { say: t, who: "help", urgent: true }; }
 function low(s) { return /^(I|[A-Z]{2,})\b/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1); }
@@ -54,14 +54,15 @@ function fillSettings(s) {
   if (!LEVELS[s.level]) s.level = "easy"; if (!PACES[s.pace]) s.pace = "real"; if (["piper", "reader", "system"].indexOf(s.voiceKind) < 0) s.voiceKind = "piper";
   D.ROLES.forEach(function (r) { if (!s.voices[r.id]) s.voices[r.id] = r.voice; }); return s;
 }
+var START = 20000, DEVELOPER = 200000000;   // coins: what every farm gets, and what Carol's and Josh's farms get
 function newPlayer(name, pin) {
   var id = "p" + Date.now().toString(36) + Math.floor(rng() * 1e6).toString(36);
-  return { id: id, name: name, pin: pin ? hash(id + pin) : 0, coins: 40, earned: 0, xp: 0, level: 1, plots: [], last: "", fillAll: true, bag: {}, compost: 2, feed: 0, animals: [], nest: null, jobs: [], batch: 1, sellBy: 5, orders: [], nextOrder: 0,
+  return { id: id, name: name, pin: pin ? hash(id + pin) : 0, coins: START, gave: 1, earned: 0, xp: 0, level: 1, plots: [], last: "", fillAll: true, bag: {}, compost: 2, feed: 0, animals: [], nest: null, jobs: [], batch: 1, sellBy: 5, orders: [], nextOrder: 0,
     up: {}, folk: {}, town: {}, node: null, bell: "", day: null, days: 0, fair: null, ribbons: {}, badges: {}, grown: {}, coats: {}, cnt: {}, known: {}, tips: {}, codes: {}, bunnyDay: "", made: Date.now() };
 }
 var OKPLOT = function (x) { return x && CROP[x.c] && x.end > 0; };
 function fixPlayer(p) {
-  p = p && typeof p === "object" ? p : {}; var d = newPlayer(p.name || "Farmer", ""), k;
+  p = p && typeof p === "object" ? p : {}; var d = newPlayer(p.name || "Farmer", ""), k; if (!("gave" in p) && typeof p.coins === "number") { p.coins += START; p.gave = 0; }   // a farm from before 1.2.0 gets the coins once
   for (k in d) if (!(k in p) || (d[k] !== null && (typeof p[k] !== typeof d[k] || Array.isArray(p[k]) !== Array.isArray(d[k])))) p[k] = d[k];
   p.plots = p.plots.map(function (x) { return OKPLOT(x) ? x : null; }); p.animals = p.animals.filter(function (a) { return a && ANIMAL[a.k] && a.name; }); p.jobs = p.jobs.filter(function (j) { return j && REC[j.r]; });
   p.orders = p.orders.filter(function (o) { return o && o.want && by(D.FOLK, o.who) && Object.keys(o.want).every(function (i) { return ITEM[i]; }); });
@@ -84,7 +85,7 @@ function orderMax(P) { return P.level >= 30 ? 5 : P.level >= 12 ? 4 : 3; }
 function mins(G, m) { return m * MIN * (G.S.pace === "quick" ? 0.15 : 1); }
 function bump(G, k, n) { G.P.cnt[k] = (G.P.cnt[k] || 0) + (n === undefined ? 1 : n); dirty(G); }
 function badge(G, id) { if (G.P.badges[id]) return []; var b = by(D.BADGES, id); G.P.badges[id] = today(G); dirty(G); G.news.push("You earned a badge: " + b[1] + "."); return [snd("badge"), say("You earned a badge: " + b[1] + "!")]; }
-function earn(G, n) { var P = G.P; P.coins += n; P.earned += n; dirty(G); return P.coins >= 5000 ? badge(G, "rich") : []; }
+function earn(G, n) { var P = G.P; P.coins += n; P.earned += n; dirty(G); return P.coins >= 100000 ? badge(G, "rich") : []; }
 function gain(G, xp) {
   var P = G.P, ev = [], was = P.level, r = rank(P), fresh = []; P.xp += Math.max(0, Math.round(xp)); dirty(G);
   while (P.xp >= need(P.level)) { P.xp -= need(P.level); P.level++; }
@@ -320,7 +321,9 @@ function readCode(s) {
 }
 function spell(c) { return c.replace(/-/g, "").split("").join(", "); }
 function send(G, key) { var P = G.P, id = key.split(":")[0], q = +key.split(":")[1], n = Math.min(P.bag[key] || 0, P.sellBy || 15, 15), c; if (!n) return []; P.bag[key] -= n; if (!P.bag[key]) delete P.bag[key]; c = codeOf(id, q, n); P.lastCode = { c: c, t: things(n, id, q) }; bump(G, "sent"); go(G, "code"); return [{ hush: true }, snd("gift"), say("The gift is wrapped: " + P.lastCode.t + ". The code is: " + spell(c) + ".")].concat(badge(G, "gift")); }
-function redeem(G, s) { var P = G.P, r = readCode(s); if (!r) return note(G, "That is not a gift code. It has nine letters and numbers.", "bad"); if (P.codes[r.code]) return note(G, "You opened that gift already.", "bad"); P.codes[r.code] = 1; add(P, r.id, r.q, r.n); dirty(G); return note(G, "You open the gift. It is " + things(r.n, r.id, r.q) + "!", "gift").concat(badge(G, "gift")); }
+// The code of the developers is not in here, only its fingerprint. It fills the farm up to 200 million coins.
+function isDeveloper(s) { s = String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); return s.length > 9 && [hash("farm life one " + s), hash(s + " two"), hash("three " + s.split("").reverse().join(""))].join("-") === "3300256582-2804942850-3200842436"; }
+function redeem(G, s) { var P = G.P, r = readCode(s); if (isDeveloper(s)) { P.coins = Math.max(P.coins, DEVELOPER); dirty(G); return note(G, "Welcome, developer! You have " + coins(P.coins) + ".", "fanfare").concat(badge(G, "rich")); } if (!r) return note(G, "That is not a gift code. It has nine letters and numbers.", "bad"); if (P.codes[r.code]) return note(G, "You opened that gift already.", "bad"); P.codes[r.code] = 1; add(P, r.id, r.q, r.n); dirty(G); return note(G, "You open the gift. It is " + things(r.n, r.id, r.q) + "!", "gift").concat(badge(G, "gift")); }
 
 // ---- Going outside: the live parts ------------------------------------------------------------------------------------------------------------------------------------
 function outside(G, k) {
@@ -353,7 +356,7 @@ function locked(t) { return [snd("bad"), help(t)]; }
 function start(G) { var cur = G.store.current && G.store.players[G.store.current]; if (cur && !cur.pin) { G.P = cur; return arrive(G, "Welcome back, " + cur.name + "."); } return signin(G); }
 function signin(G, t) { G.P = null; go(G, "signin", { note: t || "" }); var n = Object.keys(G.store.players).length; return [{ hush: true }, G.S.music ? { track: "theme" } : { track: null }, say((t ? t + " " : "") + "Welcome to Farm Life. " + (n ? "Whose farm is it? Choose your name, or start a new farm." : "Start a new farm to begin."))]; }
 function arrive(G, hi) {
-  var ev = settleTime(G), P = G.P, f = fields(G), b = barn(G), l = [], w = D.WEATHER[weather(G)]; seenNow(G);
+  var ev = settleTime(G), P = G.P, f = fields(G), b = barn(G), l = [], w = D.WEATHER[weather(G)]; seenNow(G); if (!P.gave) { P.gave = 1; hi += " There is a present for your farm: " + coins(START) + "!"; dirty(G); }
   if (f.ready) l.push(count(f.ready, "field is", "fields are") + " ready to harvest"); if (b.ready) l.push(count(b.ready, "animal has", "animals have") + " something for you"); if (jobsReady(G).length) l.push("the workshop is done");
   return home(G, hi + " " + w + (l.length ? " " + cap(list(l)) + "." : "")).concat(P.bell ? [snd("townbell", 0, 0.7)] : [snd("rooster", -0.4, 0.5)], ev);
 }
