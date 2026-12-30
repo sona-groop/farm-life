@@ -13,7 +13,7 @@
 // Events: { sound, pan, vol }  { say, who, urgent }  { status }  { track }  { hush }  { quit }  { loop, name, level }  { after }
 "use strict";
 var FL = (function () {
-var VERSION = "1.0.0", NAME = "Farming Life", D = FLD, K = FLK, rng = K.rng, say = K.say, snd = K.snd, MIN = 60000, HOUR = 3600000;
+var VERSION = "1.0.1", NAME = "Farming Life", D = FLD, K = FLK, rng = K.rng, say = K.say, snd = K.snd, MIN = 60000, HOUR = 3600000;
 var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"], QUAL = ["", "good ", "excellent "], QMULT = [1, 1.5, 2];
 function help(t) { return { say: t, who: "help", urgent: true }; }
 function low(s) { return /^(I|[A-Z]{2,})\b/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1); }
